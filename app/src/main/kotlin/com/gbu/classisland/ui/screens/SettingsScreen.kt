@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,12 +72,28 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     // 进入设置页 / 从系统设置返回（onResume）时刷新权限状态
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshReminderChecks() }
 
-    var userName by remember { mutableStateOf(settings?.eduUserName ?: "") }
+    // 教务表单是"本地可编辑副本 + 落库回填"：
+    // 设置是异步读 DataStore 的（首帧可能还没有值），所以不能用 remember{ settings?.xxx } 一次性拷贝，
+    // 否则冷启动进设置页会看到"统一认证地址/教务系统地址/账号"三个框全空，
+    // 之后再进设置页又有内容——这正是用户看到的"有时有内容、有时是空"的根因。
+    // 这里等设置第一次到达后回填一次，之后不再覆盖用户正在输入的内容。
+    var userName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var eduUrl by remember { mutableStateOf(settings?.eduBaseUrl ?: "") }
-    var eduAuthUrl by remember { mutableStateOf(settings?.eduAuthBaseUrl ?: "") }
+    var eduUrl by remember { mutableStateOf("") }
+    var eduAuthUrl by remember { mutableStateOf("") }
     // 提醒分钟数：拖动时只改本地，松手才提交（避免高频写 DataStore/重排提醒卡顿）
-    var remindBefore by remember { mutableStateOf(settings?.remindBeforeMinutes ?: 10) }
+    var remindBefore by remember { mutableStateOf(10) }
+    var formSeeded by remember { mutableStateOf(false) }
+    val savedAccount by viewModel.savedAccount.collectAsState()
+    LaunchedEffect(settings, savedAccount) {
+        val s = settings ?: return@LaunchedEffect
+        if (formSeeded) return@LaunchedEffect
+        userName = s.eduUserName.ifBlank { savedAccount }
+        eduUrl = s.eduBaseUrl
+        eduAuthUrl = s.eduAuthBaseUrl
+        remindBefore = s.remindBeforeMinutes
+        formSeeded = true
+    }
 
     val icsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/calendar")
@@ -106,12 +123,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     }
 
     var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = runCatching {
-            java.time.LocalDate.parse(settings?.termStartDate ?: "")
-                .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        }.getOrDefault(System.currentTimeMillis())
-    )
 
     // 懒加载列表：只组合可见卡片，避免首屏卡顿
     LazyColumn(
@@ -345,7 +356,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("提前提醒", modifier = Modifier.weight(1f))
                         Text(
-                            "${settings?.remindBeforeMinutes ?: 10} 分钟",
+                            "${remindBefore} 分钟",
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -635,8 +646,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
     }
 
-    // 开学日期选择
+    // 开学日期选择（每次打开都按当前已保存的开学日期初始化，避免沿用进入页面那一刻的旧值）
     if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = runCatching {
+                java.time.LocalDate.parse(settings?.termStartDate ?: "")
+                    .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }.getOrDefault(System.currentTimeMillis())
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {

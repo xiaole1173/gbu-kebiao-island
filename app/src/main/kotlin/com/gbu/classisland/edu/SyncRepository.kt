@@ -110,9 +110,10 @@ class SyncRepository(
 
             val changed = added.isNotEmpty() || removed.isNotEmpty() || modified.isNotEmpty()
 
-            // 落库：先清掉本学期的 edu 旧数据，再写入新数据（保持幂等）
+            // 落库：先清掉本学期的 edu 旧数据，再写入新数据（保持幂等）。
+            // 注意只删 source='edu' 的行：手动添加的课程不属于教务数据，不能被同步顺手清掉。
             if (changed) {
-                courseDao.deleteBySemester(semesterId)
+                courseDao.deleteEduBySemester(semesterId)
                 courseDao.upsertAll(incoming)
             }
 

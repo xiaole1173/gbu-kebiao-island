@@ -52,10 +52,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.get(app)
 
     val settings: StateFlow<AppSettings?> = settingsRepo.settings
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+        // 初值用 SettingsRepository 的进程内缓存：冷启动首帧就能拿到真实设置。
+        // 之前初值是 null，导致设置页的表单（统一认证地址/教务地址/账号）在首帧以空串初始化后不再回填。
+        .stateIn(viewModelScope, SharingStarted.Lazily, SettingsRepository.cached)
+
+    /** 已保存的教务账号（SecureStore 为权威值；设置里的 eduUserName 仅用于展示）。 */
+    val savedAccount = MutableStateFlow(runCatching { secureStore.read(KEY_USER) }.getOrNull().orEmpty())
 
     /** 是否已配置教务凭据。 */
-    val hasCredentials = MutableStateFlow(!secureStore.read(KEY_USER).isNullOrBlank())
+    val hasCredentials = MutableStateFlow(savedAccount.value.isNotBlank())
 
     val syncState = MutableStateFlow<SyncUiState>(SyncUiState.Idle)
 
@@ -287,6 +292,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val intent = android.content.Intent(context, com.gbu.classisland.reminder.ReminderScheduler.ReminderReceiver::class.java)
             .setAction(com.gbu.classisland.reminder.ReminderScheduler.ACTION_REMIND)
+            // 测试提醒不走"按课表二次校验"，直接发示例通知
+            .putExtra(com.gbu.classisland.reminder.ReminderScheduler.EXTRA_TEST, true)
             .putExtra(com.gbu.classisland.reminder.ReminderScheduler.EXTRA_COURSE, json.encodeToString(com.gbu.classisland.data.Course.serializer(), course))
             .putExtra(com.gbu.classisland.reminder.ReminderScheduler.EXTRA_DATE, "示例日期")
             .putExtra(com.gbu.classisland.reminder.ReminderScheduler.EXTRA_START, "08:00")
@@ -301,7 +308,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             alarm.set(android.app.AlarmManager.RTC_WAKEUP, triggerAt, pi)
         }
-        testReminderHint.value = "全屏提醒将在 5 秒后触发，现在可以锁屏或回到桌面（系统闹钟保证触发）"
+        testReminderHint.value = "上课提醒将在 5 秒后触发，现在可以锁屏或回到桌面验证提醒链路"
     }
 
     /** 保存凭据（Keystore 加密）并立即同步。两个地址非空时顺带保存（先存后同步，避免竞态）。 */
@@ -327,6 +334,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             secureStore.save(KEY_USER, userName.trim())
             secureStore.save(KEY_PASS, pass)
             settingsRepo.setEduUserName(userName.trim())
+            savedAccount.value = userName.trim()
             hasCredentials.value = true
             runSync(userName.trim(), pass)
         }
@@ -391,6 +399,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun clearCredentials() {
         secureStore.delete(KEY_USER)
         secureStore.delete(KEY_PASS)
+        savedAccount.value = ""
         hasCredentials.value = false
         viewModelScope.launch { settingsRepo.setEduUserName("") }
     }

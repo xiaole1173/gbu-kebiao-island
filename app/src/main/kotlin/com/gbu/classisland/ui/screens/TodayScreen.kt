@@ -2,15 +2,9 @@
 // Copyright (C) 2026 影 / Shadow / xiaole1173
 package com.gbu.classisland.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,13 +28,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,6 +50,12 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
     val date by viewModel.selectedDate.collectAsState()
     val week by viewModel.currentWeek.collectAsState()
     val holiday by viewModel.isHoliday.collectAsState()
+    val direction by viewModel.navDirection.collectAsState()
+    val changeSeq by viewModel.dateChangeSeq.collectAsState()
+    // 进入本页时的"换日序号"：从周课表/设置切到今日时日期并没有变，
+    // 不应把整块内容当成新的一天再切一次（旧版靠 remember{false} 每次切页都重播，
+    // 看起来就是卡片从屏幕右上角斜着切进来）。只有序号变了才播放滑入动画。
+    val enterSeq = remember { changeSeq }
     val today = java.time.LocalDate.now()
 
     Column(
@@ -126,54 +125,75 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
             }
         }
 
-        // 日期内容：date 变化时按导航方向整体重建并滑入（文字与卡片一体联动）
-        val direction by viewModel.navDirection.collectAsState()
+        // 日期内容：用户主动换日时按导航方向整体滑入（文字与卡片一体联动）；
+        // 仅仅切到本标签页（enterSeq 未变）则原地呈现，交给页面淡入即可。
         key(date) {
-            TodayDayContent(viewModel = viewModel, week = week, fromLeft = direction < 0)
+            TodayDayContent(
+                viewModel = viewModel,
+                week = week,
+                fromLeft = direction < 0,
+                animateIn = changeSeq != enterSeq
+            )
         }
     }
 }
 
-/** 某一天的课程内容（下一节卡片 + 课程列表），随日期重建并整体滑入。 */
+/**
+ * 某一天的课程内容（下一节卡片 + 课程列表）。
+ *
+ * 换日滑入用**纯横向位移**（graphicsLayer.translationX）+ 淡入：
+ *  - 位移只看 X，绝不会有"斜向 / 从右上角切进来"的观感；
+ *  - 不再依赖 AnimatedVisibility 的裁剪与尺寸行为（它决定了"整块内容从哪切进来"，
+ *    旧版正是因为这一点看起来像卡片从右上角滑入）；
+ *  - [animateIn]=false（只是切到今日标签页，日期没变）时直接原地呈现，不播任何入场动画。
+ */
 @Composable
-private fun TodayDayContent(viewModel: TodayViewModel, week: Int, fromLeft: Boolean) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
+private fun TodayDayContent(
+    viewModel: TodayViewModel,
+    week: Int,
+    fromLeft: Boolean,
+    animateIn: Boolean
+) {
     val sessions by viewModel.daySessions.collectAsState()
     val next by viewModel.nextUpcoming.collectAsState()
+    // 0 = 还在屏幕右侧外，1 = 到位
+    val enterProgress = remember { Animatable(if (animateIn) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (animateIn) {
+            enterProgress.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
+        }
+    }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = (
-            if (fromLeft) slideInHorizontally(tween(330)) { -it }
-            else slideInHorizontally(tween(330)) { it }
-            ) + fadeIn(tween(330))
+    val slideModifier = if (animateIn) {
+        Modifier.graphicsLayer {
+            val p = enterProgress.value
+            translationX = (if (fromLeft) -1f else 1f) * size.width * (1f - p)
+            alpha = 0.35f + 0.65f * p
+        }
+    } else {
+        Modifier
+    }
+
+    Column(
+        modifier = slideModifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (next != null) {
-                NextClassCard(next!!)
+        if (next != null) {
+            NextClassCard(next!!)
+        }
+        if (sessions.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    if (week <= 0) "还没开学，可切换到开学后的日期查看课表"
+                    else "这一天没有课",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.outline
+                )
             }
-            if (sessions.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (week <= 0) "还没开学，可切换到开学后的日期查看课表"
-                        else "这一天没有课",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-            } else {
-                Text("当日课程", style = MaterialTheme.typography.titleMedium)
-                sessions.forEachIndexed { index, session ->
-                    // 列表项错峰淡入（轻微上移）
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(tween(320, delayMillis = index * 40)) +
-                            slideInVertically(tween(320, delayMillis = index * 40)) { it / 3 }
-                    ) {
-                        SessionRow(session, highlight = session == next)
-                    }
-                }
+        } else {
+            Text("当日课程", style = MaterialTheme.typography.titleMedium)
+            sessions.forEach { session ->
+                SessionRow(session, highlight = session == next)
             }
         }
     }

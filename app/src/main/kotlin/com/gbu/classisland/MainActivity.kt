@@ -32,7 +32,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.gbu.classisland.navigation.AppNavHost
+import com.gbu.classisland.reminder.ReminderScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.gbu.classisland.ui.screens.AddressSetupScreen
 import com.gbu.classisland.ui.screens.OnboardingScreen
 import com.gbu.classisland.ui.theme.ClassIslandTheme
@@ -44,6 +48,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 打开 App 就自愈一次提醒排程：修复 Doze / 无精确闹钟权限 / 时区变更 / 被 OEM 杀掉后
+        // 留下的"过期或缺失"闹钟（只重排下一个，不会弹通知）。
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { ReminderScheduler.reschedule(this@MainActivity) }
+        }
         setContent {
             ClassIslandTheme {
                 FirstRunGateAndNav()

@@ -50,6 +50,14 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     /** 日期切换方向：1=去未来（内容从右滑入），-1=回过去（内容从左滑入）。 */
     val navDirection = MutableStateFlow(1)
 
+    /**
+     * 日期切换序号：只有用户主动换日（上/下一天、回到今天、跳指定日期）才自增。
+     *
+     * 今日页用它区分"换了一天"和"刚从别的标签页切过来"：后者日期没变，
+     * 不该把整块内容当成新的一天从右侧重新切一遍（旧版每次切页都会重播，看起来像卡片从右上角斜切进来）。
+     */
+    val dateChangeSeq = MutableStateFlow(0)
+
     /** 所选日期所在教学周（开学前=0）。 */
     val currentWeek: StateFlow<Int> = combine(settings, selectedDate) { s, d ->
         runCatching { LocalDate.parse(s?.termStartDate ?: "") }.getOrNull()
@@ -113,22 +121,29 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     fun selectDate(date: LocalDate) {
+        if (date == selectedDate.value) return
+        navDirection.value = if (date.isAfter(selectedDate.value)) 1 else -1
         selectedDate.value = date
+        dateChangeSeq.value++
     }
 
     fun previousDay() {
         navDirection.value = -1
         selectedDate.value = selectedDate.value.minusDays(1)
+        dateChangeSeq.value++
     }
 
     fun nextDay() {
         navDirection.value = 1
         selectedDate.value = selectedDate.value.plusDays(1)
+        dateChangeSeq.value++
     }
 
     fun backToToday() {
         val now = LocalDate.now()
-        navDirection.value = if (now >= selectedDate.value) 1 else -1
+        if (now == selectedDate.value) return // 已经在今天：不必再切一次
+        navDirection.value = if (now.isAfter(selectedDate.value)) 1 else -1
         selectedDate.value = now
+        dateChangeSeq.value++
     }
 }
