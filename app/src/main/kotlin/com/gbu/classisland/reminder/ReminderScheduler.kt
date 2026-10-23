@@ -120,6 +120,9 @@ object ReminderScheduler {
         // 顺手清理幽灵 tick 闹钟：岛没在显示时，任何排队中的 tick 都是历史版本留下的残留。
         // （旧版把灵动岛做成独立 kickoff 闹钟，升级后该闹钟会在系统里活下来。）
         if (!LiveUpdateNotifier.isActive(context)) LiveUpdateNotifier.cancelPendingTick(context)
+        // 自愈：岛上可能还挂着"候课倒计时"但已经开课（5 秒进度链被 Doze/OEM 后台限制拖后或中断时会出现），
+        // 这里按真实时间补发"正在上课"，必要时直接撤掉过期岛。
+        LiveUpdateNotifier.reconcile(context)
 
         val alarm = context.getSystemService(AlarmManager::class.java)
         // 先撤掉旧提醒：下面若排不出下一节（课被取消 / 学期结束 / 未设置开学日期），
@@ -143,6 +146,8 @@ object ReminderScheduler {
         val db = AppDatabase.get(context)
         val s = SettingsRepository(context).settings.first()
         if (!s.islandEnabled) { LiveUpdateNotifier.cancel(context); return }
+        // 先把可能停在过期阶段的岛修正掉，避免 isActive() 把本节课的岛挡在门外
+        LiveUpdateNotifier.reconcile(context)
         if (LiveUpdateNotifier.isActive(context)) return
         val courses = db.courseDao().getBySemester(s.currentSemesterId)
         if (courses.isEmpty() || s.termStartDate.isBlank()) return
@@ -320,9 +325,10 @@ object ReminderScheduler {
                     val handoff = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            // 无缝接上下一节课（若已进入候课窗口），再排下一次提醒
-                            startIslandIfIdle(context)
+                            // 先重排（会清理幽灵 tick），再开岛：顺序反了会把刚开好的进度链当成残留撤掉
                             reschedule(context)
+                            // 无缝接上下一节课（若已进入候课窗口）
+                            startIslandIfIdle(context)
                         } finally { handoff.finish() }
                     }
                     return
@@ -335,9 +341,13 @@ object ReminderScheduler {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     handleReminder(context, intent)
-                    // 灵动岛：提醒触发即开岛（空闲时），随后排下一次提醒
-                    startIslandIfIdle(context)
+                    // 先重排提醒并清理残留 tick，再开岛：
+                    // reschedule() 里有「岛没在显示就撤掉排队 tick」的清理，如果先开岛、后重排，
+                    // 又碰上 getActiveNotifications() 还没反映刚发出的通知，就会把刚建好的进度链
+                    // 整条撤掉 —— 岛停在候课态、倒计时一路减成负数。所以开岛必须放最后。
                     reschedule(context)
+                    // 灵动岛：提醒触发即开岛（空闲时）
+                    startIslandIfIdle(context)
                 } finally {
                     result.finish()
                 }

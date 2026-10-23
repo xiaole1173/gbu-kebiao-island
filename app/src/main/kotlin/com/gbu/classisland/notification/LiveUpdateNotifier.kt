@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -50,10 +51,20 @@ object LiveUpdateNotifier {
     const val EXTRA_ANCHOR = "live_anchor"
     const val EXTRA_SCALE = "live_scale"
     const val EXTRA_WAIT_START = "live_wait_start"
+    /** 通知当前显示的是哪个阶段（wait=候课倒计时 / class=上课进度），写进通知 extras 供自愈判断。 */
+    const val EXTRA_PHASE = "live_phase"
+    internal const val PHASE_WAIT = "wait"
+    internal const val PHASE_CLASS = "class"
 
     private const val NOTIF_ID = 4713
     /** 运行中进度链的 alarm 请求码（self-sustaining，同一时刻只有一条链）。 */
     private const val TICK_RC = 9981
+    /**
+     * 「候课 → 上课」状态切换闹钟的请求码：**独立于 5 秒进度链**。
+     * 进度链可能被 Doze / 厂商后台限制拖后甚至中断，但状态切换只依赖开课时刻这一枪，
+     * 不能被进度链的排程覆盖（同请求码的 set 会互相顶掉）。
+     */
+    private const val BOUNDARY_RC = 9982
     private const val ACTION_RC = 4714
     // 品牌配色（课表小岛）：海洋蓝=上课进度 / 青绿=候课倒计时 / 沙金=最后冲刺+里程碑
     private val OCEAN = 0xFF1B5E9E.toInt()
@@ -112,10 +123,11 @@ object LiveUpdateNotifier {
         context.getSystemService(NotificationManager::class.java)
             .activeNotifications.any { it.id == NOTIF_ID }
 
-    /** 「关闭」灵动岛：取消通知并终止当前运行链。 */
+    /** 「关闭」灵动岛：取消通知、进度链与待触发的状态切换闹钟。 */
     fun cancel(context: Context) {
         NotificationManagerCompat.from(context).cancel(NOTIF_ID)
         cancelTick(context, TICK_RC)
+        cancelTick(context, BOUNDARY_RC)
     }
 
     /**
@@ -126,6 +138,64 @@ object LiveUpdateNotifier {
      * 注意调用方必须先确认 `!isActive(context)`，否则会打断正在跑的进度链。
      */
     fun cancelPendingTick(context: Context) = cancelTick(context, TICK_RC)
+
+    /** 岛当前显示阶段与真实时间的偏差处理。 */
+    internal enum class PhaseFix { NONE, SWITCH_TO_CLASS, CANCEL }
+
+    /**
+     * 纯函数（便于单测）：岛上的阶段是否已经过期。
+     * - 已过下课时刻 → 撤掉（CANCEL）；
+     * - 已开课但还挂着候课倒计时 → 补发上课态（SWITCH_TO_CLASS）；
+     * - 其余不动。
+     */
+    internal fun decidePhaseFix(nowMs: Long, startMs: Long, endMs: Long, phase: String?): PhaseFix {
+        if (startMs <= 0L || endMs <= 0L) return PhaseFix.NONE
+        if (nowMs >= endMs) return PhaseFix.CANCEL
+        if (nowMs >= startMs && phase != PHASE_CLASS) return PhaseFix.SWITCH_TO_CLASS
+        return PhaseFix.NONE
+    }
+
+    /**
+     * 自愈：岛上显示的还是"候课倒计时"、但已经开课 → 立即按真实时间补发"正在上课"并续上进度链；
+     * 已经下课但通知还挂着 → 直接撤掉。
+     *
+     * 触发时机（[com.gbu.classisland.reminder.ReminderScheduler.reschedule]，即 App 打开、同步完成、
+     * 开机、改系统时间/时区、提醒触发、下课）：这些时刻都可能发现上一次 tick 链没能把岛切到上课态。
+     * 只在通知仍然存在时刷新——用户手动划掉/关闭过的岛不会复活。
+     */
+    fun reconcile(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val sbn = nm.activeNotifications.firstOrNull { it.id == NOTIF_ID } ?: return
+        val extras = sbn.notification.extras ?: return
+        val startMs = extras.getLong(EXTRA_START, 0L)
+        val endMs = extras.getLong(EXTRA_END, 0L)
+        when (decidePhaseFix(System.currentTimeMillis(), startMs, endMs, extras.getString(EXTRA_PHASE))) {
+            PhaseFix.NONE -> return
+            PhaseFix.CANCEL -> cancel(context)
+            PhaseFix.SWITCH_TO_CLASS -> {
+                val name = extras.getString(EXTRA_NAME) ?: return
+                val anchorMs = extras.getLong(EXTRA_ANCHOR, startMs)
+                val scale = extras.getInt(EXTRA_SCALE, 1)
+                val waitStartMs = extras.getLong(EXTRA_WAIT_START, 0L)
+                // post() 内部按 now 重新判定阶段与进度，这里只需把参数原样带回
+                post(
+                    context, name,
+                    extras.getString(EXTRA_ROOM).orEmpty(),
+                    extras.getString(EXTRA_TEACHER).orEmpty(),
+                    startMs, endMs, anchorMs, scale, waitStartMs
+                )
+                // 续上进度链（若链还活着，这一枪会在 5 秒内被覆盖，无害）
+                scheduleTick(
+                    context, name,
+                    extras.getString(EXTRA_ROOM).orEmpty(),
+                    extras.getString(EXTRA_TEACHER).orEmpty(),
+                    startMs, endMs,
+                    atMillis = System.currentTimeMillis() + tickIntervalMs(scale),
+                    anchorMs = anchorMs, scale = scale, waitStartMs = waitStartMs
+                )
+            }
+        }
+    }
 
     /**
      * 立即开始 / 接管一节课的灵动岛：先结束上一条链，再显示本节课，随后由 tick 链自我维持到下课。
@@ -144,12 +214,53 @@ object LiveUpdateNotifier {
         now: LocalDateTime,
     ) {
         if (!end.isAfter(now)) return
-        cancel(context) // 接管：结束上一条链，避免两条链互相顶掉
         val startMs = start.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val endMs = end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val t = System.currentTimeMillis()
-        post(context, name, room, teacher, startMs, endMs, anchorMs = startMs, scale = 1, waitStartMs = t)
-        scheduleTick(context, name, room, teacher, startMs, endMs, t + tickIntervalMs(1), anchorMs = startMs, scale = 1, waitStartMs = t)
+        // 真实时间：开课时刻就是切换点（+0.5s 避开倒计时刚归零的那一帧）
+        startSession(
+            context, name, room, teacher, startMs, endMs,
+            anchorMs = startMs, scale = 1, waitStartMs = t,
+            // 0 = 已经在上课（无需状态切换闹钟）
+            boundaryAtMillis = if (startMs > t) startMs + 500L else 0L
+        )
+    }
+
+    /**
+     * 开始/接管一节课的岛：
+     * 1. 先撤掉上一条链与旧的状态切换闹钟（避免两条链互相顶掉）；
+     * 2. 立即按当前时间发通知（候课倒计时 / 上课进度）；
+     * 3. 排 5 秒进度链（画进度条）；
+     * 4. **单独**在开课时刻排一枪状态切换（[BOUNDARY_RC]）——即使进度链被系统拖后或中断，
+     *    到点也一定会把岛从"即将上课"切到"正在上课"，不会出现倒计时变负数还挂着的情况。
+     */
+    private fun startSession(
+        context: Context,
+        name: String,
+        room: String,
+        teacher: String,
+        startMs: Long,
+        endMs: Long,
+        anchorMs: Long,
+        scale: Int,
+        waitStartMs: Long,
+        boundaryAtMillis: Long,
+    ) {
+        cancel(context)
+        post(context, name, room, teacher, startMs, endMs, anchorMs, scale, waitStartMs)
+        val realNow = System.currentTimeMillis()
+        if (boundaryAtMillis > realNow) {
+            scheduleTick(
+                context, name, room, teacher, startMs, endMs,
+                atMillis = boundaryAtMillis, anchorMs = anchorMs, scale = scale,
+                waitStartMs = waitStartMs, requestCode = BOUNDARY_RC
+            )
+        }
+        scheduleTick(
+            context, name, room, teacher, startMs, endMs,
+            atMillis = realNow + tickIntervalMs(scale), anchorMs = anchorMs, scale = scale,
+            waitStartMs = waitStartMs
+        )
     }
 
     private fun cancelTick(context: Context, requestCode: Int) {
@@ -173,9 +284,12 @@ object LiveUpdateNotifier {
         val name = "测试灵动岛"
         val room = "示例教室"
         val teacher = "示例教师"
-        cancel(context)
-        post(context, name, room, teacher, startMs, endMs, anchorMs = now, scale = scale, waitStartMs = now)
-        scheduleTick(context, name, room, teacher, startMs, endMs, now + tickIntervalMs(scale), anchorMs = now, scale = scale, waitStartMs = now)
+        startSession(
+            context, name, room, teacher, startMs, endMs,
+            anchorMs = now, scale = scale, waitStartMs = now,
+            // 虚拟开课时刻换算成真实时刻（12 倍速下约 75 秒后）
+            boundaryAtMillis = now + (startMs - now) / scale + 500L
+        )
     }
 
     /** 每 tick 刷新进度并续排下一次；返回 true 表示本节课已下课（链自然结束）。 */
@@ -314,6 +428,19 @@ object LiveUpdateNotifier {
                 R.drawable.ic_stat_class, NOTIF_ACTION_CLOSE, closePendingIntent(context)
             )
         )
+        // 把「当前阶段 + 本场课参数」写进通知 extras：进程被杀/闹钟被拖后时，
+        // reconcile() 可以据此按真实时间补发正确阶段（而不是留下一个负倒计时）。
+        builder.addExtras(Bundle().apply {
+            putString(EXTRA_PHASE, if (inClass) PHASE_CLASS else PHASE_WAIT)
+            putString(EXTRA_NAME, name)
+            putString(EXTRA_ROOM, room)
+            putString(EXTRA_TEACHER, teacher)
+            putLong(EXTRA_START, startMs)
+            putLong(EXTRA_END, endMs)
+            putLong(EXTRA_ANCHOR, anchorMs)
+            putInt(EXTRA_SCALE, scale)
+            putLong(EXTRA_WAIT_START, waitStartMs)
+        })
         NotificationManagerCompat.from(context).notify(NOTIF_ID, builder.build())
     }
 
@@ -328,9 +455,10 @@ object LiveUpdateNotifier {
         anchorMs: Long,
         scale: Int,
         waitStartMs: Long,
+        requestCode: Int = TICK_RC,
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = tickPending(context, name, room, teacher, startMs, endMs, anchorMs, scale, waitStartMs)
+        val pi = tickPending(context, requestCode, name, room, teacher, startMs, endMs, anchorMs, scale, waitStartMs)
         try {
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
@@ -344,6 +472,7 @@ object LiveUpdateNotifier {
 
     private fun tickPending(
         context: Context,
+        requestCode: Int,
         name: String?,
         room: String?,
         teacher: String?,
@@ -365,8 +494,9 @@ object LiveUpdateNotifier {
             putExtra(EXTRA_WAIT_START, waitStartMs)
         }
         // 单请求码：同一时刻只有一条进度链，每个 tick 覆写下一次；cancel 也用它匹配取消。
+        // 状态切换闹钟用另一个请求码（BOUNDARY_RC），不会被进度链顶掉。
         return PendingIntent.getBroadcast(
-            context, TICK_RC, intent,
+            context, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
