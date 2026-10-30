@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -72,6 +73,11 @@ private val pageAnim = tween<Float>(260)
 /** 页面切换：淡入淡出 + 轻微横向位移（旧版只有 140ms 纯淡入，太快且无位移，看起来像"没动画"）。 */
 private val pageSlide = tween<androidx.compose.ui.unit.IntOffset>(300)
 
+/** 起始路由在默认菜单顺序里的位置（用于方向判断的初值）。 */
+private fun startIndexOf(route: String): Int =
+    com.gbu.classisland.ui.appearance.NavEntry.entries.indexOfFirst { it.route == route }
+        .let { if (it >= 0) it else 0 }
+
 @Composable
 fun AppNavHost(
     initialRoute: String = Screen.Week.route,
@@ -100,6 +106,14 @@ fun AppNavHost(
     }
 
     var draggingRoute by remember { mutableStateOf<String?>(null) }
+
+    // 记录上一次停留的底部页索引，用于判断切页方向（右切 → 新页从右进；左切 → 从左进）
+    var lastIndex by remember { mutableIntStateOf(startIndexOf(initialRoute)) }
+    fun indexOfRoute(route: String?): Int {
+        if (route == null) return lastIndex
+        val i = localOrder.indexOfFirst { it.route == route }
+        return if (i >= 0) i else lastIndex
+    }
     var dragOffsetX by remember { mutableStateOf(0f) }
     var itemWidthPx by remember { mutableStateOf(0f) }
 
@@ -221,22 +235,38 @@ fun AppNavHost(
             navController = navController,
             startDestination = initialRoute,
             modifier = Modifier.padding(innerPadding),
-            // 淡入 + 轻微横向滑入：底部导航切换时能明显感知到"页面换了"。
+            // 按"标签在菜单中的相对位置"决定滑动方向：
+            //   往右切（目标索引更大）→ 新页从右侧滑入、旧页向左退出
+            //   往左切（目标索引更小）→ 新页从左侧滑入、旧页向右退出
+            // 这样才符合底部导航的直觉（与旧版左右滑动翻周的语义一致）。
             enterTransition = {
+                val to = indexOfRoute(targetState.destination.route)
+                val from = indexOfRoute(initialState.destination.route)
+                val dir = if (to >= from) 1 else -1
+                lastIndex = to
                 androidx.compose.animation.fadeIn(pageAnim) +
-                    androidx.compose.animation.slideInHorizontally(pageSlide) { it / 12 }
+                    androidx.compose.animation.slideInHorizontally(pageSlide) { w -> dir * w / 10 }
             },
             exitTransition = {
+                val to = indexOfRoute(targetState.destination.route)
+                val from = indexOfRoute(initialState.destination.route)
+                val dir = if (to >= from) 1 else -1
                 androidx.compose.animation.fadeOut(tween(180)) +
-                    androidx.compose.animation.slideOutHorizontally(tween(220)) { -it / 16 }
+                    androidx.compose.animation.slideOutHorizontally(tween(220)) { w -> -dir * w / 14 }
             },
             popEnterTransition = {
+                val to = indexOfRoute(targetState.destination.route)
+                val from = indexOfRoute(initialState.destination.route)
+                val dir = if (to >= from) 1 else -1
                 androidx.compose.animation.fadeIn(pageAnim) +
-                    androidx.compose.animation.slideInHorizontally(pageSlide) { -it / 12 }
+                    androidx.compose.animation.slideInHorizontally(pageSlide) { w -> dir * w / 10 }
             },
             popExitTransition = {
+                val to = indexOfRoute(targetState.destination.route)
+                val from = indexOfRoute(initialState.destination.route)
+                val dir = if (to >= from) 1 else -1
                 androidx.compose.animation.fadeOut(tween(180)) +
-                    androidx.compose.animation.slideOutHorizontally(tween(220)) { it / 16 }
+                    androidx.compose.animation.slideOutHorizontally(tween(220)) { w -> -dir * w / 14 }
             }
         ) {
             composable(Screen.Week.route) { PageHost(app) { WeekScreen() } }
