@@ -56,7 +56,10 @@ import com.gbu.classisland.model.DefaultSections
 /** 设置页：教务同步 / 学分 / 校历 / 提醒 / 后台自检 / 节次时间 / 数据管理（懒加载，避免首屏卡顿）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
+fun SettingsScreen(
+    onOpenAppearance: () -> Unit = {},
+    viewModel: SettingsViewModel = viewModel()
+) {
     val settings by viewModel.settings.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
     val hasCredentials by viewModel.hasCredentials.collectAsState()
@@ -126,13 +129,53 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
     // 懒加载列表：只组合可见卡片，避免首屏卡顿
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
         item {
+            // ── 外观入口 ──────────────────────────────────────────────────
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onOpenAppearance() },
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Row(
+                    Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(com.gbu.classisland.R.drawable.lucide_palette),
+                        contentDescription = null,
+                        modifier = Modifier.height(22.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "外观",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "底部菜单顺序、纯白纯黑、自定义背景、毛玻璃、颜色风格",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
             // ── 教务同步 ──────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("教务同步", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -225,7 +268,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 学分统计 ──────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("学分统计（本科累计）", style = MaterialTheme.typography.titleMedium)
                     Row(
@@ -326,7 +374,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 校历 ──────────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("校历", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -350,7 +403,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 提醒 ──────────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("提醒", style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -402,7 +460,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 权限总览 ──────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("权限总览", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -480,7 +543,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 节次时间表 ────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("节次时间表", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -528,7 +596,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 数据管理 ──────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("数据管理", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -560,7 +633,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             // ── 关于 ──────────────────────────────────────────────────────
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                )
+            ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("关于", style = MaterialTheme.typography.titleMedium)
                     val versionName = remember {

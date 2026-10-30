@@ -46,6 +46,17 @@ class SettingsRepository(context: Context) {
 
     private val dataStore = context.applicationContext.dataStore
 
+    /**
+     * 原始 DataStore 访问口（供 [AppearanceRepository] 复用同一个实例）。
+     *
+     * 同一个 Context 上重复 `preferencesDataStore(name = "settings")` 会抛
+     * IllegalStateException（"There are multiple DataStores active for the same file"），
+     * 所以外观设置不另开一个 store，而是共用这份。
+     */
+    internal val rawData get() = dataStore.data
+
+    internal val rawAccess get() = dataStore
+
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         AppSettings(
             eduUserName = prefs[KEY_EDU_USER] ?: "",

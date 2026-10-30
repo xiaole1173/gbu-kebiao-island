@@ -205,12 +205,18 @@ private val DAY_NAME_CN = listOf("周一", "周二", "周三", "周四", "周五
 private fun NextClassCard(upcoming: UpcomingClass) {
     val c = upcoming.course
     val ongoing = upcoming.isOngoing
+    val appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current
+    // 毛玻璃/有背景时卡片半透明，让底下的背景透上来；否则用不透明的主题容器色
+    // 「正在上课」用主色容器，「下一节课」用主色的浅色调，
+    // 两者同色系不同深浅 —— 之前用 secondaryContainer 会让卡片显示成另一种颜色（旧版是绿色）。
+    val base = if (ongoing) MaterialTheme.colorScheme.primaryContainer
+    else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+    val container = if (appearance.hasBackground && appearance.translucentCards) {
+        base.copy(alpha = 0.72f)
+    } else base
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (ongoing) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.secondaryContainer
-        )
+        colors = CardDefaults.cardColors(containerColor = container)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -238,7 +244,14 @@ private fun SessionRow(session: UpcomingClass, highlight: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(if (highlight) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .background(
+                if (highlight) {
+                    val app = com.gbu.classisland.ui.appearance.LocalAppearance.current
+                    // 有背景时用主色的淡色底，而不是纯 surfaceVariant（那块白底在毛玻璃里很突兀）
+                    if (app.hasBackground) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    else MaterialTheme.colorScheme.surfaceVariant
+                } else Color.Transparent
+            )
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically

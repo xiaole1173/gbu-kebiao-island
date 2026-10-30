@@ -18,7 +18,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +35,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import com.gbu.classisland.data.settings.AppearanceRepository
+import com.gbu.classisland.data.settings.SettingsRepository
 import com.gbu.classisland.navigation.AppNavHost
+import com.gbu.classisland.ui.appearance.AppearanceBackground
+import com.gbu.classisland.ui.appearance.ProvideAppearance
+import com.gbu.classisland.ui.appearance.rememberAppearance
 import com.gbu.classisland.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,8 +61,33 @@ class MainActivity : ComponentActivity() {
             runCatching { ReminderScheduler.reschedule(this@MainActivity) }
         }
         setContent {
-            ClassIslandTheme {
-                FirstRunGateAndNav()
+            val appearanceRepo = remember { AppearanceRepository(SettingsRepository(this)) }
+            val systemDark = isSystemInDarkTheme()
+            val appearance = rememberAppearance(appearanceRepo, systemDark)
+            // 顶部状态栏 / 底部系统导航条融入 app：透明背景 + 图标明暗跟随外观，
+            // 否则纯黑模式下会有一块系统灰、和 app 割裂。
+            androidx.compose.runtime.SideEffect {
+                val window = this@MainActivity.window
+                @Suppress("DEPRECATION")
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                val controller = androidx.core.view.WindowCompat.getInsetsController(
+                    window, window.decorView
+                )
+                controller.isAppearanceLightStatusBars = !appearance.dark
+                controller.isAppearanceLightNavigationBars = !appearance.dark
+            }
+            ProvideAppearance(appearance) {
+                ClassIslandTheme(
+                    darkTheme = appearance.dark,
+                    palette = appearance.palette,
+                    dynamicColor = appearance.settings.paletteDynamic
+                ) {
+                    // 背景不在这里铺：由 AppNavHost 的每一页自己画（见 PageHost），
+                    // 这样切页时不会出现"旧页透过新页"的叠字问题。
+                    FirstRunGateAndNav()
+                }
             }
         }
     }
@@ -199,6 +231,38 @@ private fun FirstRunGateAndNav() {
             }
         )
     } else {
-        AppNavHost()
+        // 启动默认页来自外观设置。
+        // 不能"等数据到了再建 NavHost"——那会让首帧空白、且设置到达时重建整个导航图，
+        // 造成两套页面短暂同时存在。这里直接用缓存值（进程内首次为默认值）建图，
+        // 启动页只在冷启动时决定一次，后续在设置里改"默认进入"只影响下次启动，正合需求。
+        val startRoute = remember { AppearanceStartRoute.readOnce(context) }
+        // 把 DataStore 里的权威值同步到镜像，避免镜像与真实设置长期不一致
+        LaunchedEffect(Unit) {
+            val real = AppearanceRepository(SettingsRepository(context)).appearance.first().startRoute
+            AppearanceStartRoute.write(context, real)
+        }
+        AppNavHost(initialRoute = startRoute)
+    }
+}
+
+/**
+ * 冷启动时同步读取一次"默认进入的界面"。
+ *
+ * 用普通 SharedPreferences 镜像而不是 DataStore：DataStore 只能异步读，拿不到同步初值，
+ * 会导致启动页第一次总是落到周课表。外观设置每次改动后同步写一份到这里。
+ */
+internal object AppearanceStartRoute {
+    private const val PREFS = "appearance_boot"
+    private const val KEY = "start_route"
+
+    fun readOnce(context: android.content.Context): String =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(KEY, "week")
+            ?.takeIf { it in setOf("week", "today", "appearance", "settings") }
+            ?: "week"
+
+    fun write(context: android.content.Context, route: String) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(KEY, route).apply()
     }
 }

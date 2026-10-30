@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucide palette（调色盘 / 外观，描边风格） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12 2a10 9 0 1 0 0 20a1 1 0 0 0 0-2a1.75 1.75 0 0 1 1.4-2.8h2.1a5 5 0 0 0 5-5a9 9 0 0 0-10-9.2z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M13.5 6.5 a0.6 0.6 0 1 0 0.01 0 z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M17.5 10.5 a0.6 0.6 0 1 0 0.01 0 z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M6.5 12.5 a0.6 0.6 0 1 0 0.01 0 z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M8.5 7.5 a0.6 0.6 0 1 0 0.01 0 z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:fillColor="#FF000000" />
+</vector>
