@@ -42,45 +42,44 @@ object BuiltinBackgrounds {
     val WARM_PAPER = BuiltinBackground(
         id = "warm-paper",
         label = "暖纸",
-        light = listOf(Color(0xFFFFFBF3), Color(0xFFF7F1E6)),
-        dark = listOf(Color(0xFF141210), Color(0xFF0C0B0A))
+        light = listOf(Color(0xFFFBF0DC), Color(0xFFF7E9D0)),
+        dark = listOf(Color(0xFF241B12), Color(0xFF1A130C))
     )
 
     val MIST = BuiltinBackground(
         id = "mist",
         label = "薄雾",
-        light = listOf(Color(0xFFF7FAFF), Color(0xFFEDF3FA)),
-        dark = listOf(Color(0xFF0E1418), Color(0xFF080C10))
+        light = listOf(Color(0xFFE7F0FE), Color(0xFFDCE9FB)),
+        dark = listOf(Color(0xFF0C1420), Color(0xFF080F18))
     )
 
     val SAGE = BuiltinBackground(
         id = "sage",
         label = "青苔",
-        light = listOf(Color(0xFFF6FAF6), Color(0xFFE8F1E9)),
-        dark = listOf(Color(0xFF0D1512), Color(0xFF070D0B))
+        light = listOf(Color(0xFFE5F3E7), Color(0xFFD9EDDC)),
+        dark = listOf(Color(0xFF0D1A12), Color(0xFF09130D))
     )
 
     val DAWN = BuiltinBackground(
         id = "dawn",
         label = "晨光",
-        light = listOf(Color(0xFFFFF7F5), Color(0xFFFDEBE7)),
-        dark = listOf(Color(0xFF170F0E), Color(0xFF0C0808))
+        light = listOf(Color(0xFFFFE9E0), Color(0xFFFDDDD0)),
+        dark = listOf(Color(0xFF221310), Color(0xFF170D0A))
     )
 
     val NIGHT = BuiltinBackground(
         id = "night",
         label = "夜色",
-        darkOnly = false,
-        light = listOf(Color(0xFFF4F6FA), Color(0xFFE9EEF6)),
-        dark = listOf(Color(0xFF101826), Color(0xFF070B12))
+        light = listOf(Color(0xFFE4EBF8), Color(0xFFD8E2F4)),
+        dark = listOf(Color(0xFF0C1322), Color(0xFF080D18))
     )
 
     val DEEP = BuiltinBackground(
         id = "deep",
         label = "深空",
         darkOnly = true,
-        light = listOf(Color(0xFFF2F4F7), Color(0xFFE7EBF2)),
-        dark = listOf(Color(0xFF0A0E14), Color(0xFF04060A))
+        light = listOf(Color(0xFFE2E6EE), Color(0xFFD6DBE6)),
+        dark = listOf(Color(0xFF070A0F), Color(0xFF04060A))
     )
 
     val ALL: kotlin.collections.List<BuiltinBackground> = kotlin.collections.listOf(PLAIN, WARM_PAPER, MIST, SAGE, DAWN, NIGHT, DEEP)

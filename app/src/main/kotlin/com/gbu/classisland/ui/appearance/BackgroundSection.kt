@@ -105,6 +105,33 @@ fun BackgroundSection(
             ) { onWallpaper() }
         }
 
+        // 「桌面壁纸」在部分机型上读不到系统壁纸（MIUI / Android 13+ 会拒绝，
+        // 所以这里给一个等价的可靠做法：从相册选一张壁纸图，自动套毛玻璃。
+        if (settings.backgroundMode == AppearanceRepository.BACKGROUND_MODE_WALLPAPER) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "当前机型不允许读取桌面壁纸，可改用相册里的壁纸图",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = 12.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { picker.launch("image/*") },
+                        modifier = Modifier.height(36.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+                    ) { Text("选一张壁纸图", fontSize = 12.sp) }
+                }
+            }
+        }
+
         // 内置底色横排预览
         Text("内置底色", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,8 +229,10 @@ fun BackgroundSection(
             }
         }
 
-        // 透明度
-        if (settings.backgroundMode != AppearanceRepository.BACKGROUND_MODE_NONE) {
+        // 透明度：只对"照片类"背景有意义（内置色调是纯色，不调透明度）
+        val alphaRelevant = settings.backgroundMode == AppearanceRepository.BACKGROUND_MODE_IMAGE ||
+            settings.backgroundMode == AppearanceRepository.BACKGROUND_MODE_WALLPAPER
+        if (alphaRelevant) {
             Text(
                 "透明度 " + (localAlpha * 100).toInt() + "%",
                 style = MaterialTheme.typography.bodySmall,

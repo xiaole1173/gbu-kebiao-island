@@ -173,7 +173,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -271,7 +271,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,7 +377,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -406,7 +406,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -463,7 +463,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,7 +546,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -599,7 +599,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -636,7 +636,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface(0.78f)
+                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
                 )
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

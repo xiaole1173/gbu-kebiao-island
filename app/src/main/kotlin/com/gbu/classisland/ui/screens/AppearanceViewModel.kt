@@ -82,6 +82,11 @@ class AppearanceViewModel(app: Application) : AndroidViewModel(app) {
     fun useWallpaperBackground() = viewModelScope.launch {
         repo.setBackgroundMode(AppearanceRepository.BACKGROUND_MODE_WALLPAPER)
         repo.setBackgroundFullBleed(true)
+        // 透明度若停在 0%，背景会被画成完全透明，用户会以为"壁纸没透出来"。
+        // 切到壁纸时给一个能看见的默认值。
+        // 选「桌面壁纸 / 透出后方」时给一个"能明显看到后面"的默认透明度，
+        // 否则用户切过去只看到一层实色，会以为功能没生效。
+        if (appearance.value.scrimAlpha > 0.75f) repo.setScrimAlpha(0.35f)
     }
 
     /** 导入一张自定义背景：拷贝到私有目录并加入列表、立即选中。 */

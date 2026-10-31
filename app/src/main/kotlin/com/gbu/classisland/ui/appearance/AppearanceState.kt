@@ -48,7 +48,9 @@ data class AppearanceState(
 
     /** 卡片等"表面"应该用的颜色：毛玻璃/半透明时留出背景透过来的空间。 */
     fun surface(alpha: Float = if (translucentCards && hasBackground) 0.62f else 1f): Color =
-        (if (dark) Color(0xFF101418) else Color(0xFFFFFFFF)).copy(alpha = alpha)
+        // 卡片色必须比页面底色亮/暗一档，否则同色融在一起看不出层次：
+        // 浅色底 #F5F7FA → 卡片纯白；深色底 #101418 → 卡片 #1B2026。
+        (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha)
 
     /** 底部导航栏底色：始终比内容区更实一点，保证图标可读。 */
     fun navSurface(): Color =
@@ -132,13 +134,18 @@ object AppearanceResolver {
             }
             AppearanceRepository.BACKGROUND_MODE_BUILTIN -> {
                 val builtin = BuiltinBackgrounds.byId(s.builtinBackgroundId)
-                if (builtin.id == BuiltinBackgrounds.PLAIN.id && !s.backgroundFullBleed) {
+                // 「纯净底色」= 明确不要任何背景层，直接露出主题的白底/黑底。
+                // 这里不能再受"铺满整个界面"开关影响 —— 否则用户开了铺满后
+                // 选纯净底色会被当成"有背景"，多压一层灰，再也回不到纯白（旧版的卡死问题）。
+                if (builtin.id == BuiltinBackgrounds.PLAIN.id) {
                     ResolvedBackground.None
                 } else {
                     ResolvedBackground.Drawn(
                         kind = ResolvedBackground.Drawn.Kind.BUILTIN,
                         builtin = builtin,
-                        alpha = s.scrimAlpha.coerceIn(0f, 1f),
+                        // 内置色调是"选一个颜色"，不是照片，alpha 固定 1：
+                        // 否则透明度滑杆被拖到 0 时所有色调都会变成透明，看起来全是同一个白。
+                        alpha = 1f,
                         fullBleed = s.backgroundFullBleed
                     )
                 }
