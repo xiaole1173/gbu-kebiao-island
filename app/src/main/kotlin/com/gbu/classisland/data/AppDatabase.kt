@@ -10,14 +10,19 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Course::class, LibraryCourse::class],
-    version = 3,
+    entities = [
+        Course::class, LibraryCourse::class,
+        ExamRecordEntity::class, GradeRecordEntity::class,
+        AcademicFetchStateEntity::class, AcademicMetaEntity::class
+    ],
+    version = 4,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun courseDao(): CourseDao
     abstract fun libraryCourseDao(): LibraryCourseDao
+    abstract fun academicDao(): AcademicDao
 
     companion object {
         @Volatile
@@ -41,13 +46,55 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 → v4：新增考试 / 成绩本地缓存表（仅本人数据，按账号摘要隔离）。 */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exam_records` (" +
+                        "`accountHash` TEXT NOT NULL, `semesterId` TEXT NOT NULL, `examKey` TEXT NOT NULL, " +
+                        "`courseCode` TEXT NOT NULL, `courseName` TEXT NOT NULL, `courseNameEn` TEXT NOT NULL, " +
+                        "`examNumber` TEXT NOT NULL, `examTypeCode` TEXT NOT NULL, `examTypeName` TEXT NOT NULL, " +
+                        "`examDate` TEXT NOT NULL, `dateText` TEXT NOT NULL, `weekdayText` TEXT NOT NULL, " +
+                        "`timeText` TEXT NOT NULL, `weekOfTerm` INTEGER, `startSection` INTEGER, `endSection` INTEGER, " +
+                        "`building` TEXT NOT NULL, `room` TEXT NOT NULL, `seat` TEXT NOT NULL, " +
+                        "`remark` TEXT NOT NULL, `college` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`accountHash`, `semesterId`, `examKey`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `grade_records` (" +
+                        "`accountHash` TEXT NOT NULL, `kind` TEXT NOT NULL, `semesterId` TEXT NOT NULL, " +
+                        "`recordKey` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                        "`courseCode` TEXT NOT NULL, `courseName` TEXT NOT NULL, `courseNameEn` TEXT NOT NULL, " +
+                        "`college` TEXT NOT NULL, `hours` TEXT NOT NULL, `credits` TEXT NOT NULL, " +
+                        "`nature` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                        "`totalScore` TEXT NOT NULL, `finalScore` TEXT NOT NULL, " +
+                        "`registeredScore` TEXT NOT NULL, `convertedScore` TEXT NOT NULL, " +
+                        "`scoreRemark` TEXT NOT NULL, `recordType` TEXT NOT NULL, `retakeFlag` TEXT NOT NULL, " +
+                        "`examMethod` TEXT NOT NULL, `minorFlag` TEXT NOT NULL, `rawJson` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`accountHash`, `kind`, `semesterId`, `recordKey`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `academic_fetch_state` (" +
+                        "`accountHash` TEXT NOT NULL, `kind` TEXT NOT NULL, `semesterId` TEXT NOT NULL, " +
+                        "`fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`accountHash`, `kind`, `semesterId`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `academic_meta` (" +
+                        "`accountHash` TEXT NOT NULL, `metaKey` TEXT NOT NULL, " +
+                        "`payloadJson` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`accountHash`, `metaKey`))"
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "classisland.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }

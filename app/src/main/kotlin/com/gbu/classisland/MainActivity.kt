@@ -258,7 +258,7 @@ internal object AppearanceStartRoute {
     fun readOnce(context: android.content.Context): String =
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
             .getString(KEY, "week")
-            ?.takeIf { it in setOf("week", "today", "appearance", "settings") }
+            ?.takeIf { it in setOf("week", "today", "academic", "appearance", "settings") }
             ?: "week"
 
     fun write(context: android.content.Context, route: String) {

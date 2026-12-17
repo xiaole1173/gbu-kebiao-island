@@ -95,7 +95,9 @@ class AppearanceViewModel(app: Application) : AndroidViewModel(app) {
         if (show) {
             if (!appearance.value.navOrder.contains("appearance")) {
                 val cur = appearance.value.navOrder.filter { it != "appearance" }
-                val idx = 2.coerceIn(0, cur.size)
+                // 放回「设置」前（与默认顺序一致）；没有设置项时放末尾
+                val settingsIdx = cur.indexOf("settings")
+                val idx = if (settingsIdx >= 0) settingsIdx else cur.size
                 repo.setNavOrder(cur.take(idx) + "appearance" + cur.drop(idx))
             }
         } else {

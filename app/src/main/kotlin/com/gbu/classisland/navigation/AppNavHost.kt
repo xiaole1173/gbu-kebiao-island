@@ -52,6 +52,7 @@ import com.gbu.classisland.ui.appearance.LocalAppearance
 import com.gbu.classisland.ui.appearance.NavEntry
 import com.gbu.classisland.ui.appearance.normalizeNavOrder
 import com.gbu.classisland.ui.screens.AppearanceScreen
+import com.gbu.classisland.ui.screens.AcademicScreen
 import com.gbu.classisland.ui.screens.SettingsScreen
 import com.gbu.classisland.ui.screens.TodayScreen
 import com.gbu.classisland.ui.screens.WeekScreen
@@ -61,6 +62,7 @@ import com.gbu.classisland.ui.screens.AppearanceViewModel
 sealed class Screen(val route: String, val label: String) {
     data object Week : Screen("week", "周课表")
     data object Today : Screen("today", "今日")
+    data object Academic : Screen("academic", "学业")
     data object Settings : Screen("settings", "设置")
     data object Appearance : Screen("appearance", "外观")
 }
@@ -296,6 +298,11 @@ fun AppNavHost(
         ) {
             composable(Screen.Week.route) { PageHost(app) { WeekScreen() } }
             composable(Screen.Today.route) { PageHost(app) { TodayScreen() } }
+            composable(Screen.Academic.route) {
+                PageHost(app) {
+                    AcademicScreen(onOpenSettings = { switchTopLevel(Screen.Settings.route) })
+                }
+            }
             composable(Screen.Settings.route) {
                 PageHost(app) {
                     SettingsScreen(

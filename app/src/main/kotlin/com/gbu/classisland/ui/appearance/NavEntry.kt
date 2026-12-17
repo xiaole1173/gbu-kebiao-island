@@ -39,6 +39,7 @@ import com.gbu.classisland.ui.theme.buildColorScheme
 enum class NavEntry(val route: String, val label: String, val iconRes: Int) {
     WEEK("week", "周课表", com.gbu.classisland.R.drawable.lucide_calendar),
     TODAY("today", "今日", com.gbu.classisland.R.drawable.lucide_clock),
+    ACADEMIC("academic", "学业", com.gbu.classisland.R.drawable.lucide_graduation_cap),
     APPEARANCE("appearance", "外观", com.gbu.classisland.R.drawable.lucide_palette),
     SETTINGS("settings", "设置", com.gbu.classisland.R.drawable.lucide_settings);
 
@@ -49,19 +50,28 @@ enum class NavEntry(val route: String, val label: String, val iconRes: Int) {
 
 /**
  * 把保存的菜单顺序归一化成一个"一定合法"的列表：
- * 去掉重复与未知项，补上漏掉的项，并保证 周课表/今日/设置 一定在（否则用户可能把自家 app 锁进死角）。
+ * 去掉重复与未知项，补上漏掉的项，并保证 周课表/今日/学业/设置 一定在（否则用户可能把自家 app 锁进死角）。
  * 「外观」是否出现由 [appearanceInNav] 决定，位置按保存的顺序尽量保留。
  */
 fun normalizeNavOrder(saved: List<String>, appearanceInNav: Boolean): List<NavEntry> {
-    val required = listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.SETTINGS)
-    val seen = LinkedHashSet<NavEntry>()
+    val canonical = NavEntry.entries.toList()
+    val required = listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC, NavEntry.SETTINGS)
+    val result = mutableListOf<NavEntry>()
     saved.forEach { r ->
         NavEntry.fromRoute(r)?.let { e ->
-            if (e != NavEntry.APPEARANCE || appearanceInNav) seen.add(e)
+            if ((e != NavEntry.APPEARANCE || appearanceInNav) && e !in result) result.add(e)
         }
     }
-    required.forEach { seen.add(it) }
-    return seen.toList()
+    // 缺失的必备项按规范顺序插入到「它的下一个已存在项」之前（避免新功能总被甩到末尾）
+    required.forEach { entry ->
+        if (entry !in result) {
+            val nextExisting = canonical.drop(canonical.indexOf(entry) + 1)
+                .firstOrNull { it in result }
+            val index = if (nextExisting != null) result.indexOf(nextExisting) else result.size
+            result.add(index, entry)
+        }
+    }
+    return result
 }
 
 /** 把外观状态注入 Composition（App 根部调用一次）。 */

@@ -6,6 +6,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gbu.classisland.data.AppDatabase
+import com.gbu.classisland.data.clearAcademicCache
 import com.gbu.classisland.data.credits.CourseCatalog
 import com.gbu.classisland.data.security.SecureStore
 import com.gbu.classisland.data.settings.AppSettings
@@ -336,6 +337,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             settingsRepo.setEduUserName(userName.trim())
             savedAccount.value = userName.trim()
             hasCredentials.value = true
+            // 账号/凭据可能变化：清掉旧的考试成绩缓存，避免串号
+            runCatching { clearAcademicCache(db) }
             runSync(userName.trim(), pass)
         }
     }
@@ -401,7 +404,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         secureStore.delete(KEY_PASS)
         savedAccount.value = ""
         hasCredentials.value = false
-        viewModelScope.launch { settingsRepo.setEduUserName("") }
+        viewModelScope.launch {
+            settingsRepo.setEduUserName("")
+            runCatching { clearAcademicCache(db) }
+        }
     }
 
     fun setRemindBefore(minutes: Int) = viewModelScope.launch {

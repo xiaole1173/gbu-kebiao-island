@@ -10,8 +10,10 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 /**
@@ -142,7 +144,75 @@ class EduApi(
     )
 
     @Serializable
-    data class Xnxq(val XN: String = "", val XQ: String = "")
+    data class Xnxq(
+        val XN: String = "",
+        val XQ: String = "",
+        /** 是否当前学期："1" = 是 */
+        val SFDQXQ: String = "",
+        val XNXQMC: String = "",
+        val XQMC: String = ""
+    )
+
+    /**
+     * 考试 / 成绩查询用的严格 POST：返回原始 JSON 文本，由调用方解析。
+     *
+     * 与旧接口的 runCatching{}.getOrDefault(emptyList()) 不同，这里把
+     * 「会话过期（被 302 到登录页 / 返回 HTML）」「网络不可达」「服务端异常」
+     * 明确抛出 [AcademicException]，避免把登录失效误当成「暂无数据」。
+     */
+    internal suspend fun postForAcademic(
+        path: String,
+        form: Map<String, String>? = null,
+        jsonBody: String? = null
+    ): String = withContext(Dispatchers.IO) {
+        if (normalizedBase.isBlank()) {
+            throw AcademicException(AcademicErrorKind.NOT_CONFIGURED, "未配置教务系统地址")
+        }
+        try {
+            val requestBuilder = Request.Builder()
+                .url("$normalizedBase/${path.trimStart('/')}")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", "$normalizedBase/authentication/main")
+            val body = when {
+                jsonBody != null -> jsonBody.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
+                form != null -> FormBody.Builder().apply {
+                    form.forEach { (k, v) -> add(k, v) }
+                }.build()
+                else -> ByteArray(0).toRequestBody(null)
+            }
+            val request = requestBuilder.post(body).build()
+            client.newCall(request).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                // 未登录时服务端会把接口 302 到登录页；OkHttp 自动跟随后 URL 不再等于请求地址。
+                if (resp.request.url != request.url) {
+                    throw AcademicException(AcademicErrorKind.AUTH, "教务会话已过期")
+                }
+                if (resp.code == 401 || resp.code == 403) {
+                    throw AcademicException(AcademicErrorKind.AUTH, "教务会话已过期")
+                }
+                if (resp.code in 300..399) {
+                    throw AcademicException(AcademicErrorKind.AUTH, "教务会话已过期")
+                }
+                if (!resp.isSuccessful) {
+                    throw AcademicException(AcademicErrorKind.SERVER, "教务系统返回 HTTP ${resp.code}")
+                }
+                val contentType = resp.header("Content-Type").orEmpty()
+                val trimmed = text.trimStart()
+                if (!contentType.contains("json", ignoreCase = true)) {
+                    if (trimmed.startsWith("<")) {
+                        // 登录页 / 会话失效页都是 HTML（HTTP 200）
+                        throw AcademicException(AcademicErrorKind.AUTH, "教务会话已过期")
+                    }
+                    throw AcademicException(AcademicErrorKind.PARSE, "教务系统返回了非 JSON 数据")
+                }
+                text
+            }
+        } catch (e: AcademicException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            throw AcademicException(AcademicErrorKind.NETWORK, e.message, e)
+        }
+    }
 
     /** 课程库条目（kck/kcxxwh/queryKcxxwhList 单条）。 */
     @Serializable

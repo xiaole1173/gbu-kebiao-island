@@ -12,28 +12,74 @@ import org.junit.Test
 class NavOrderTest {
 
     @Test
-    fun defaultOrderHasFourEntries() {
-        val r = normalizeNavOrder(listOf("week", "today", "appearance", "settings"), true)
+    fun defaultOrderHasAllEntries() {
+        val r = normalizeNavOrder(
+            listOf("week", "today", "academic", "appearance", "settings"), true
+        )
         assertEquals(
-            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.APPEARANCE, NavEntry.SETTINGS),
+            listOf(
+                NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC,
+                NavEntry.APPEARANCE, NavEntry.SETTINGS
+            ),
             r
         )
     }
 
     @Test
     fun customOrderIsKept() {
-        val r = normalizeNavOrder(listOf("settings", "week", "today"), false)
-        assertEquals(listOf(NavEntry.SETTINGS, NavEntry.WEEK, NavEntry.TODAY), r)
+        val r = normalizeNavOrder(listOf("settings", "academic", "week", "today"), false)
+        assertEquals(
+            listOf(NavEntry.SETTINGS, NavEntry.ACADEMIC, NavEntry.WEEK, NavEntry.TODAY),
+            r
+        )
+    }
+
+    @Test
+    fun legacyDefaultOrderGetsAcademicBeforeAppearance() {
+        // 0.4.x 老用户保存的默认顺序：补上合并后的「学业」，且排在「外观 / 设置」前
+        val r = normalizeNavOrder(listOf("week", "today", "appearance", "settings"), true)
+        assertEquals(
+            listOf(
+                NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC,
+                NavEntry.APPEARANCE, NavEntry.SETTINGS
+            ),
+            r
+        )
+    }
+
+    @Test
+    fun legacyOrderWithoutAppearanceGetsAcademicBeforeSettings() {
+        val r = normalizeNavOrder(listOf("week", "today", "settings"), false)
+        assertEquals(
+            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC, NavEntry.SETTINGS),
+            r
+        )
+    }
+
+    @Test
+    fun oldSeparateExamAndGradeEntriesCollapseIntoAcademic() {
+        // 若本机曾保存过拆开的「考试 / 成绩」两项，升级后合并成一个「学业」，不会重复占位
+        val r = normalizeNavOrder(
+            listOf("week", "today", "exams", "grades", "appearance", "settings"), true
+        )
+        assertEquals(
+            listOf(
+                NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC,
+                NavEntry.APPEARANCE, NavEntry.SETTINGS
+            ),
+            r
+        )
     }
 
     @Test
     fun missingRequiredEntriesAreRestored() {
-        // 只保存了 today：周课表与设置必须补回来，否则用户可能无法回到课表或设置
+        // 只保存了 today：周课表 / 学业 / 设置必须补回来，否则用户可能无法回到这些入口
         val r = normalizeNavOrder(listOf("today"), false)
         assertTrue(r.contains(NavEntry.WEEK))
         assertTrue(r.contains(NavEntry.TODAY))
+        assertTrue(r.contains(NavEntry.ACADEMIC))
         assertTrue(r.contains(NavEntry.SETTINGS))
-        assertEquals(NavEntry.TODAY, r.first())
+        assertEquals(NavEntry.WEEK, r.first())
     }
 
     @Test
@@ -52,7 +98,10 @@ class NavOrderTest {
     @Test
     fun emptyOrderFallsBackToRequired() {
         val r = normalizeNavOrder(emptyList(), false)
-        assertEquals(listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.SETTINGS), r)
+        assertEquals(
+            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC, NavEntry.SETTINGS),
+            r
+        )
     }
 }
 

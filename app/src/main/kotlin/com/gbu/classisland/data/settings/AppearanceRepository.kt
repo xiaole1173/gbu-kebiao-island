@@ -67,7 +67,7 @@ data class AppearanceSettings(
     val blurRadius: Float = 18f,
 
     /** 底部菜单项顺序（Screen.route 列表；缺项或乱序时由 UI 侧归一化） */
-    val navOrder: List<String> = listOf("week", "today", "appearance", "settings"),
+    val navOrder: List<String> = listOf("week", "today", "academic", "appearance", "settings"),
     /** 「外观」入口在底部菜单的位置；-1 = 不显示在底部菜单（只从设置页进） */
     val appearanceNavIndex: Int = 3,
     /** 启动默认进入的界面 route */
