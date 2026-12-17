@@ -104,19 +104,6 @@ fun AppearanceBackground(
  * - 毛玻璃风格下背景已被模糊成柔和色块，薄层更轻，保留透出来的颜色。
  */
 private fun photoVeil(dark: Boolean, luminance: Float, glass: Boolean): Color {
-    return if (dark) {
-        val a = when {
-            glass -> 0.22f
-            luminance > 0.55f -> 0.40f
-            else -> 0.26f
-        }
-        Color(0xFF101418).copy(alpha = a)
-    } else {
-        val a = when {
-            glass -> 0.14f
-            luminance < 0.45f -> 0.38f
-            else -> 0.14f
-        }
-        Color(0xFFF5F7FA).copy(alpha = a)
-    }
+    val a = photoVeilAlpha(dark, luminance, glass)
+    return (if (dark) Color(0xFF101418) else Color(0xFFF5F7FA)).copy(alpha = a)
 }

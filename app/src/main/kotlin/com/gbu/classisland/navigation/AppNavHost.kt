@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -145,28 +143,29 @@ fun AppNavHost(
         // 背景在 Scaffold 外层铺满整屏，内容用 innerPadding 避开系统栏：
         // 这样背景是连续的一整张，只有"内容"避让，不会出现上中下三段割裂。
         bottomBar = {
-            // 有背景时底部导航栏用一层自上而下渐实的主题底色：
-            // 顶边完全透明（与内容区无缝衔接，不会出现一条硬边），到图标/文字处已足够实，
-            // 避免浅色文字模式下的深色照片背景把黑色标签“吃掉”（实测小米真机深色壁纸图）。
-            // 毛玻璃风格下这层更透一些，让模糊后的背景仍透上来。
             val navTint = if (app.dark) Color(0xFF0C1013) else Color(0xFFFFFFFF)
-            val navModifier = if (app.hasBackground) {
-                val mid = if (app.isGlass) 0.72f else 0.82f
-                val bottom = if (app.isGlass) 0.88f else 0.94f
-                Modifier.fillMaxWidth().background(
-                    Brush.verticalGradient(
-                        0f to navTint.copy(alpha = 0f),
-                        0.34f to navTint.copy(alpha = mid),
-                        1f to navTint.copy(alpha = bottom)
-                    )
-                )
-            } else {
-                Modifier.fillMaxWidth().background(navTint)
+            // 自定义图片背景：不加任何底板/渐变（半透明白罩在深色图上就是一条难看的灰带），
+            // 而是根据背景实际明暗切换导航图标/文字颜色——背景深就用浅色图标，背景浅就用深色图标。
+            // 无背景或内置底色：沿用主题配色，无背景时给一条实色底。
+            val navLight = app.navForegroundIsLight()
+            val navSelected = when (navLight) {
+                true -> Color.White
+                false -> Color(0xFF15171A)
+                null -> MaterialTheme.colorScheme.primary
             }
-            Box(navModifier) {
+            val navUnselected = when (navLight) {
+                true -> Color.White.copy(alpha = 0.82f)
+                false -> Color(0xFF15171A).copy(alpha = 0.78f)
+                null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+            }
+            val navIndicator = when (navLight) {
+                true -> Color.White.copy(alpha = 0.18f)
+                false -> Color(0xFF15171A).copy(alpha = 0.12f)
+                null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            }
             NavigationBar(
                 // 延伸到系统导航条后面，背景一路到底，避免底部留一条系统色
-                containerColor = Color.Transparent,
+                containerColor = if (app.hasBackground) Color.Transparent else navTint,
                 tonalElevation = 0.dp
             ) {
                 localOrder.forEachIndexed { index, entry ->
@@ -189,12 +188,11 @@ fun AppNavHost(
                         label = { Text(entry.label, maxLines = 1) },
                         alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
-                            // 选中胶囊跟随主题主色（旧版用 secondaryContainer 是绿色，与海洋蓝主色不搭）
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            selectedIconColor = navSelected,
+                            selectedTextColor = navSelected,
+                            unselectedIconColor = navUnselected,
+                            unselectedTextColor = navUnselected,
+                            indicatorColor = navIndicator
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -254,7 +252,6 @@ fun AppNavHost(
                             }
                     )
                 }
-            }
             }
         }
     ) { innerPadding ->

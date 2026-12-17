@@ -57,7 +57,53 @@ data class AppearanceState(
         // 浅色底 #F5F7FA → 卡片纯白；深色底 #101418 → 卡片 #1B2026。
         (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha)
 
+    /**
+     * 底部导航栏背后是否偏暗（true = 图标/文字应该用浅色）。
+     *
+     * - 没有背景、或内置底色：返回 null，沿用主题自己的配色（内置底色本就跟随明暗各有一套）。
+     * - 自定义图片：按图片底部区域的亮度 + 压暗/提亮薄层 + 图片自身不透明度估算最终亮度，
+     *   深色返回 true、浅色返回 false。这样导航栏不需要任何底板/渐变，直接浮在背景上也看得清。
+     */
+    fun navForegroundIsLight(): Boolean? {
+        val bg = background as? ResolvedBackground.Drawn ?: return null
+        if (bg.kind != ResolvedBackground.Drawn.Kind.IMAGE || bg.image == null) return null
+        return effectiveNavLuminance(dark, isGlass, bg.alpha, bg.luminance, bg.bottomLuminance) < 0.46f
+    }
+
 }
+
+/** 估算自定义图片背景在底部导航栏处的最终亮度（含图片不透明度与可读性薄层）。 */
+internal fun effectiveNavLuminance(
+    dark: Boolean,
+    glass: Boolean,
+    alpha: Float,
+    luminance: Float,
+    bottomLuminance: Float
+): Float {
+    val veil = photoVeilAlpha(dark, luminance, glass)
+    val base = if (dark) 0.02f else 0.93f
+    val under = alpha * bottomLuminance + (1 - alpha) * base
+    return veil * base + (1 - veil) * under
+}
+
+/**
+ * 照片背景上那层可读性薄层的 alpha（浅色模式用浅色薄层提亮，深色模式用深色薄层压暗）。
+ * 毛玻璃风格下背景已被模糊抹匀，薄层更轻；普通风格按照片平均亮度自适应。
+ */
+internal fun photoVeilAlpha(dark: Boolean, luminance: Float, glass: Boolean): Float =
+    if (dark) {
+        when {
+            glass -> 0.22f
+            luminance > 0.55f -> 0.40f
+            else -> 0.26f
+        }
+    } else {
+        when {
+            glass -> 0.14f
+            luminance < 0.45f -> 0.38f
+            else -> 0.14f
+        }
+    }
 
 /** 解析后的背景：要么不画，要么画一层渐变/图片。 */
 sealed class ResolvedBackground {
@@ -73,7 +119,9 @@ sealed class ResolvedBackground {
         /** 图片自身的不透明度（0 = 只剩底色，1 = 完整显示）；内置渐变恒为 1。 */
         val alpha: Float = 1f,
         /** 图片平均亮度（0..1），决定照片背景上叠多厚的可读性薄层。 */
-        val luminance: Float = 0.5f
+        val luminance: Float = 0.5f,
+        /** 图片底部区域的亮度（0..1），用于决定底部导航栏用浅色还是深色图标。 */
+        val bottomLuminance: Float = 0.5f
     ) : ResolvedBackground() {
         enum class Kind { BUILTIN, IMAGE }
 
@@ -85,7 +133,8 @@ sealed class ResolvedBackground {
                 builtin?.id == other.builtin?.id &&
                 imagePath == other.imagePath &&
                 alpha == other.alpha &&
-                luminance == other.luminance
+                luminance == other.luminance &&
+                bottomLuminance == other.bottomLuminance
 
         override fun hashCode(): Int {
             var h = kind.hashCode()
@@ -93,6 +142,7 @@ sealed class ResolvedBackground {
             h = 31 * h + imagePath.hashCode()
             h = 31 * h + alpha.hashCode()
             h = 31 * h + luminance.hashCode()
+            h = 31 * h + bottomLuminance.hashCode()
             return h
         }
     }
@@ -105,7 +155,7 @@ sealed class ResolvedBackground {
  */
 object AppearanceResolver {
 
-    private class Cached(val image: ImageBitmap, val luminance: Float)
+    private class Cached(val image: ImageBitmap, val luminance: Float, val bottomLuminance: Float)
 
     private val bitmapCache = LinkedHashMap<String, Cached>()
     private const val MAX_CACHE = 4
@@ -122,7 +172,8 @@ object AppearanceResolver {
                         image = cached.image,
                         imagePath = entry.path,
                         alpha = entry.opacity.coerceIn(0f, 1f),
-                        luminance = cached.luminance
+                        luminance = cached.luminance,
+                        bottomLuminance = cached.bottomLuminance
                     )
                 } else {
                     // 图没了（用户清了数据/文件被删）→ 回到干净的主题底色，不让界面变成空白
@@ -166,7 +217,8 @@ object AppearanceResolver {
             return hit
         }
         val bmp = decodeSampled(f) ?: return null
-        val cached = Cached(bmp.asImageBitmap(), averageLuminance(bmp))
+        val (lum, bottomLum) = averageLuminance(bmp)
+        val cached = Cached(bmp.asImageBitmap(), lum, bottomLum)
         bitmapCache[key] = cached
         while (bitmapCache.size > MAX_CACHE) {
             val oldest = bitmapCache.keys.firstOrNull() ?: break
@@ -188,23 +240,35 @@ object AppearanceResolver {
         BitmapFactory.decodeFile(f.absolutePath, opts)
     }.getOrNull()
 
-    /** 采样 12×12 个点估算图片平均亮度（0..1），只用于决定照片上覆盖多厚的可读性薄层。 */
-    private fun averageLuminance(bmp: Bitmap): Float = runCatching {
+    /**
+     * 采样 12×12 个点估算图片平均亮度，以及底部三行（屏幕底部导航栏背后大致位置）的平均亮度。
+     * 只用于决定薄层厚度与导航栏图标明暗，不参与任何精确计算。
+     */
+    private fun averageLuminance(bmp: Bitmap): Pair<Float, Float> = runCatching {
         val w = bmp.width
         val h = bmp.height
-        if (w <= 0 || h <= 0) return@runCatching 0.5f
+        if (w <= 0 || h <= 0) return@runCatching (0.5f to 0.5f)
         var sum = 0.0
         var n = 0
+        var bottomSum = 0.0
+        var bottomN = 0
         for (iy in 0 until 12) {
             val y = ((iy + 0.5f) * h / 12f).toInt().coerceIn(0, h - 1)
             for (ix in 0 until 12) {
                 val x = ((ix + 0.5f) * w / 12f).toInt().coerceIn(0, w - 1)
-                sum += Color(bmp.getPixel(x, y)).luminance()
+                val l = Color(bmp.getPixel(x, y)).luminance()
+                sum += l
                 n++
+                if (iy >= 9) {
+                    bottomSum += l
+                    bottomN++
+                }
             }
         }
-        if (n == 0) 0.5f else (sum / n).toFloat()
-    }.getOrDefault(0.5f)
+        val avg = if (n == 0) 0.5f else (sum / n).toFloat()
+        val bottom = if (bottomN == 0) 0.5f else (bottomSum / bottomN).toFloat()
+        avg to bottom
+    }.getOrDefault(0.5f to 0.5f)
 
     /** 导入用户选的图片：拷到私有目录，返回可长期使用的路径。 */
     suspend fun importImage(ctx: Context, source: android.net.Uri, name: String): File? =

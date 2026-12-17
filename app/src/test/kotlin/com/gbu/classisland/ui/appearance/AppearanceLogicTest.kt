@@ -136,4 +136,25 @@ class AppearanceLogicTest {
         val b = ResolvedBackground.Drawn(ResolvedBackground.Drawn.Kind.IMAGE, imagePath = "/x", alpha = 0.5f)
         assertFalse(a == b)
     }
+
+    @Test
+    fun darkPhotoGetsLightNavForegroundInBothModes() {
+        // 浅色模式 + 深色照片（毛玻璃）：背景仍偏暗 → 导航用浅色图标
+        assertTrue(effectiveNavLuminance(dark = false, glass = true, alpha = 1f, luminance = 0.2f, bottomLuminance = 0.2f) < 0.46f)
+        // 深色模式 + 深色照片 → 导航用浅色图标
+        assertTrue(effectiveNavLuminance(dark = true, glass = true, alpha = 1f, luminance = 0.2f, bottomLuminance = 0.2f) < 0.46f)
+    }
+
+    @Test
+    fun brightPhotoGetsDarkNavForeground() {
+        assertFalse(effectiveNavLuminance(dark = false, glass = true, alpha = 1f, luminance = 0.85f, bottomLuminance = 0.85f) < 0.46f)
+        // 深色模式下一张很亮的图（普通风格）→ 导航要用深色图标，否则白字看不见
+        assertFalse(effectiveNavLuminance(dark = true, glass = false, alpha = 1f, luminance = 0.9f, bottomLuminance = 0.9f) < 0.46f)
+    }
+
+    @Test
+    fun transparentImageFallsBackToThemeBaseForNav() {
+        // 图片被调到几乎全透明时，导航背后是主题底色：浅色模式下应偏亮 → 深色图标
+        assertFalse(effectiveNavLuminance(dark = false, glass = true, alpha = 0f, luminance = 0.1f, bottomLuminance = 0.1f) < 0.46f)
+    }
 }
