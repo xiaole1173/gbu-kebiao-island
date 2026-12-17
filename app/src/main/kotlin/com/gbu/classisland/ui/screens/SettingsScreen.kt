@@ -115,6 +115,13 @@ fun SettingsScreen(
     ) { viewModel.refreshReminderChecks() }
 
     val context = LocalContext.current
+    // 版本号唯一来源是构建产物的 versionName（app/build.gradle.kts → PackageManager），
+    // 页脚说明与「关于」卡片共用同一值，避免说明文字里写死旧版本号。
+    val appVersionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
     fun requestOrSendTestReminder() {
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -609,7 +616,8 @@ fun SettingsScreen(
 
         item {
             Text(
-                "课表小岛 v0.1 · 本地数据加密存储，凭据不上传任何服务器",
+                "课表小岛" + (if (appVersionName.isBlank()) "" else " v$appVersionName") +
+                    " · 本地数据加密存储，凭据不上传任何服务器",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -625,12 +633,7 @@ fun SettingsScreen(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("关于", style = MaterialTheme.typography.titleMedium)
-                    val versionName = remember {
-                        runCatching {
-                            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-                        }.getOrNull() ?: ""
-                    }
-                    AboutRow("版本", if (versionName.isBlank()) "" else "v$versionName")
+                    AboutRow("版本", if (appVersionName.isBlank()) "" else "v$appVersionName")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
