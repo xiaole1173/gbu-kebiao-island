@@ -170,11 +170,9 @@ fun SettingsScreen(
 
         item {
             // ── 教务同步 ──────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("教务同步", style = MaterialTheme.typography.titleMedium)
@@ -268,11 +266,9 @@ fun SettingsScreen(
 
         item {
             // ── 学分统计 ──────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("学分统计（本科累计）", style = MaterialTheme.typography.titleMedium)
@@ -374,11 +370,9 @@ fun SettingsScreen(
 
         item {
             // ── 校历 ──────────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("校历", style = MaterialTheme.typography.titleMedium)
@@ -403,11 +397,9 @@ fun SettingsScreen(
 
         item {
             // ── 提醒 ──────────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("提醒", style = MaterialTheme.typography.titleMedium)
@@ -460,11 +452,9 @@ fun SettingsScreen(
 
         item {
             // ── 权限总览 ──────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("权限总览", style = MaterialTheme.typography.titleMedium)
@@ -543,11 +533,9 @@ fun SettingsScreen(
 
         item {
             // ── 节次时间表 ────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("节次时间表", style = MaterialTheme.typography.titleMedium)
@@ -596,11 +584,9 @@ fun SettingsScreen(
 
         item {
             // ── 数据管理 ──────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("数据管理", style = MaterialTheme.typography.titleMedium)
@@ -633,11 +619,9 @@ fun SettingsScreen(
 
         item {
             // ── 关于 ──────────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = com.gbu.classisland.ui.appearance.LocalAppearance.current.surface()
-                )
+            com.gbu.classisland.ui.appearance.AppearanceSurface(
+                appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("关于", style = MaterialTheme.typography.titleMedium)

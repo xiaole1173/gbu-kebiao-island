@@ -11,18 +11,22 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gbu.classisland.navigation.Screen
@@ -62,25 +66,44 @@ fun ProvideAppearance(state: AppearanceState, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAppearance provides state, content = content)
 }
 
-/** 设置页/外观页通用的"卡片"：跟随外观自动决定底色与圆角。 */
+/**
+ * 设置页/外观页通用的"卡片"：跟随外观自动决定底色与圆角。
+ *
+ * 不用 Material3 Card：它在半透明表面下会额外叠阴影/色调，透出后就是卡片四周
+ * 一圈发暗的轮廓（小米真机 + 自定义背景 + 毛玻璃实测）。这里直接画一层干净的圆角底色。
+ */
 @Composable
 fun AppearanceCard(
     appearance: AppearanceState,
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        // 毛玻璃风格 + 有背景时半透明（让模糊后的背景透上来）；其余情况完全不透明，
-        // 否则白卡片压在浅色底上会看不出边界。
-        colors = CardDefaults.cardColors(containerColor = appearance.surface()),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (appearance.hasBackground) 0.dp else 1.dp
-        )
-    ) {
+    AppearanceSurface(appearance = appearance, modifier = modifier) {
         Column(Modifier.padding(16.dp), content = content)
     }
+}
+
+/**
+ * 外观体系的"表面"：一层干净的圆角底色，无阴影。
+ *
+ * 普通风格不透明、毛玻璃风格半透明；所有会随外观变透明的卡片/面板都应走这里，
+ * 不要再套 Material3 Card，否则半透明时会露出一圈深色轮廓。
+ */
+@Composable
+fun AppearanceSurface(
+    appearance: AppearanceState,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    color: Color = appearance.surface(),
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(color, shape),
+        content = content
+    )
 }
 
 /** 小节标题。 */

@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -144,13 +145,28 @@ fun AppNavHost(
         // 背景在 Scaffold 外层铺满整屏，内容用 innerPadding 避开系统栏：
         // 这样背景是连续的一整张，只有"内容"避让，不会出现上中下三段割裂。
         bottomBar = {
+            // 有背景时底部导航栏用一层自上而下渐实的主题底色：
+            // 顶边完全透明（与内容区无缝衔接，不会出现一条硬边），到图标/文字处已足够实，
+            // 避免浅色文字模式下的深色照片背景把黑色标签“吃掉”（实测小米真机深色壁纸图）。
+            // 毛玻璃风格下这层更透一些，让模糊后的背景仍透上来。
+            val navTint = if (app.dark) Color(0xFF0C1013) else Color(0xFFFFFFFF)
+            val navModifier = if (app.hasBackground) {
+                val mid = if (app.isGlass) 0.72f else 0.82f
+                val bottom = if (app.isGlass) 0.88f else 0.94f
+                Modifier.fillMaxWidth().background(
+                    Brush.verticalGradient(
+                        0f to navTint.copy(alpha = 0f),
+                        0.34f to navTint.copy(alpha = mid),
+                        1f to navTint.copy(alpha = bottom)
+                    )
+                )
+            } else {
+                Modifier.fillMaxWidth().background(navTint)
+            }
+            Box(navModifier) {
             NavigationBar(
                 // 延伸到系统导航条后面，背景一路到底，避免底部留一条系统色
-
-                // 有背景/毛玻璃时导航栏完全透明——它和内容区是同一张底，
-                // 任何底色都会在交界处形成一条硬边，看起来就是"中下部割裂"。
-                // 可读性交给选中胶囊与文字颜色来保证。
-                containerColor = app.navSurface(),
+                containerColor = Color.Transparent,
                 tonalElevation = 0.dp
             ) {
                 localOrder.forEachIndexed { index, entry ->
@@ -238,6 +254,7 @@ fun AppNavHost(
                             }
                     )
                 }
+            }
             }
         }
     ) { innerPadding ->

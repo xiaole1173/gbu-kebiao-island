@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gbu.classisland.ui.appearance.AppearanceSurface
 import com.gbu.classisland.ui.common.swipeForPage
 import com.gbu.classisland.util.UpcomingClass
 import java.time.format.DateTimeFormatter
@@ -214,9 +215,11 @@ private fun NextClassCard(upcoming: UpcomingClass) {
     val container = if (appearance.isGlass && appearance.hasBackground) {
         base.copy(alpha = 0.72f)
     } else base
-    Card(
+    AppearanceSurface(
+        appearance = appearance,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = container)
+        shape = RoundedCornerShape(12.dp),
+        color = container
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(

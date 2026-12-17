@@ -57,9 +57,6 @@ data class AppearanceState(
         // 浅色底 #F5F7FA → 卡片纯白；深色底 #101418 → 卡片 #1B2026。
         (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha)
 
-    /** 底部导航栏底色：无背景时用实色兜底；有背景时交给外层透明处理。 */
-    fun navSurface(): Color =
-        (if (dark) Color(0xFF0C1013) else Color(0xFFFFFFFF)).copy(alpha = if (hasBackground) 0f else 1f)
 }
 
 /** 解析后的背景：要么不画，要么画一层渐变/图片。 */
