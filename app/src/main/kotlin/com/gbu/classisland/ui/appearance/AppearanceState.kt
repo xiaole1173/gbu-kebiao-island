@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.gbu.classisland.data.settings.AppearanceRepository
 import com.gbu.classisland.data.settings.AppearanceSettings
 import com.gbu.classisland.ui.theme.ThemePalette
+import com.gbu.classisland.ui.theme.colors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,6 +45,9 @@ data class AppearanceState(
     /** 毛玻璃风格：背景整体模糊，卡片/面板同时半透明。 */
     val isGlass: Boolean get() = styleMode == AppearanceRepository.STYLE_GLASS
     val hasBackground: Boolean get() = background is ResolvedBackground.Drawn
+    /** 自定义图片背景（照片明暗不可控，需要额外的可读性表面；内置底色由主题保证对比度）。 */
+    val isImageBackground: Boolean
+        get() = (background as? ResolvedBackground.Drawn)?.kind == ResolvedBackground.Drawn.Kind.IMAGE
 
     /**
      * 卡片等"表面"的颜色。
@@ -58,51 +62,73 @@ data class AppearanceState(
         (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha)
 
     /**
-     * 底部导航栏背后是否偏暗（true = 图标/文字应该用浅色）。
+     * 自定义图片背景上，浮在背景上的内容该用浅色前景（白字）还是深色前景（近黑字）。
      *
      * - 没有背景、或内置底色：返回 null，沿用主题自己的配色（内置底色本就跟随明暗各有一套）。
-     * - 自定义图片：按图片底部区域的亮度 + 压暗/提亮薄层 + 图片自身不透明度估算最终亮度，
-     *   深色返回 true、浅色返回 false。这样导航栏不需要任何底板/渐变，直接浮在背景上也看得清。
+     * - 自定义图片：按照片整体平均亮度（计入图片不透明度）判断背景偏暗（true）还是偏亮（false）。
+     *   背景随后会被压暗/提亮薄层强化到这个方向，保证浮在上面的内容始终有足够对比度，
+     *   同时照片仍然完整可见——不再用整页白底盖住壁纸。
      */
+    fun photoForegroundIsLight(): Boolean? {
+        val bg = background as? ResolvedBackground.Drawn ?: return null
+        if (bg.kind != ResolvedBackground.Drawn.Kind.IMAGE || bg.image == null) return null
+        return photoForegroundIsLight(dark, bg.alpha, bg.luminance)
+    }
+
+    /** 底部导航栏背后是否偏暗（true = 图标/文字应该用浅色）。只看图片底部区域的亮度。 */
     fun navForegroundIsLight(): Boolean? {
         val bg = background as? ResolvedBackground.Drawn ?: return null
         if (bg.kind != ResolvedBackground.Drawn.Kind.IMAGE || bg.image == null) return null
-        return effectiveNavLuminance(dark, isGlass, bg.alpha, bg.luminance, bg.bottomLuminance) < 0.46f
+        return photoForegroundIsLight(dark, bg.alpha, bg.bottomLuminance)
     }
 
-}
+    /**
+     * 直接浮在页面背景上的文字颜色：自定义图片按明暗自适应（深底用近白、亮底用近黑），
+     * 其余情况沿用主题的 onSurface。
+     */
+    fun pageForeground(themeOnSurface: Color): Color =
+        when (photoForegroundIsLight()) {
+            true -> Color(0xFFF8FAFC)
+            false -> Color(0xFF15171A)
+            null -> themeOnSurface
+        }
 
-/** 估算自定义图片背景在底部导航栏处的最终亮度（含图片不透明度与可读性薄层）。 */
-internal fun effectiveNavLuminance(
-    dark: Boolean,
-    glass: Boolean,
-    alpha: Float,
-    luminance: Float,
-    bottomLuminance: Float
-): Float {
-    val veil = photoVeilAlpha(dark, luminance, glass)
-    val base = if (dark) 0.02f else 0.93f
-    val under = alpha * bottomLuminance + (1 - alpha) * base
-    return veil * base + (1 - veil) * under
+    /** 直接浮在背景上的强调色（按钮/链接）：深底用白，亮底用主题主色；暗色主题遇亮图时改用浅色主题的深主色。 */
+    fun pageAccent(themePrimary: Color): Color =
+        when (photoForegroundIsLight()) {
+            true -> Color.White
+            false -> if (dark) palette.colors(false).primary else themePrimary
+            null -> themePrimary
+        }
 }
 
 /**
- * 照片背景上那层可读性薄层的 alpha（浅色模式用浅色薄层提亮，深色模式用深色薄层压暗）。
- * 毛玻璃风格下背景已被模糊抹匀，薄层更轻；普通风格按照片平均亮度自适应。
+ * 给定照片区域亮度（线性 0..1）与图片不透明度，判断该区域应使用浅色前景还是深色前景。
+ * 阈值取在 WCAG 对比度约 4.5:1 的分界附近：太亮用深字，太暗用浅字。
  */
-internal fun photoVeilAlpha(dark: Boolean, luminance: Float, glass: Boolean): Float =
-    if (dark) {
-        when {
-            glass -> 0.22f
-            luminance > 0.55f -> 0.40f
-            else -> 0.26f
-        }
-    } else {
-        when {
-            glass -> 0.14f
-            luminance < 0.45f -> 0.38f
-            else -> 0.14f
-        }
+internal fun photoForegroundIsLight(dark: Boolean, alpha: Float, luminance: Float): Boolean {
+    val base = if (dark) 0.02f else 0.93f
+    val raw = alpha * luminance + (1 - alpha) * base
+    return if (dark) raw < 0.26f else raw < 0.30f
+}
+
+/**
+ * 照片背景上的可读性薄层颜色：
+ * 浅色前景（背景偏暗）→ 深色薄层把背景压暗、托住白字；
+ * 深色前景（背景偏亮）→ 深色主题下仍用深色薄层，浅色主题用浅色薄层提亮托住黑字。
+ */
+internal fun photoScrimColor(darkTheme: Boolean, foregroundLight: Boolean): Color =
+    if (darkTheme || foregroundLight) Color(0xFF0B1015) else Color(0xFFF5F7FA)
+
+/**
+ * 可读性薄层的 alpha。毛玻璃风格下背景已被模糊抹匀，薄层很轻，保留壁纸的色彩与明暗；
+ * 普通风格照片清晰锐利，薄层略重以保证文字可读。
+ */
+internal fun photoScrimAlpha(darkTheme: Boolean, glass: Boolean, foregroundLight: Boolean): Float =
+    when {
+        darkTheme -> if (glass) 0.10f else 0.18f
+        foregroundLight -> if (glass) 0.24f else 0.34f
+        else -> if (glass) 0.10f else 0.16f
     }
 
 /** 解析后的背景：要么不画，要么画一层渐变/图片。 */

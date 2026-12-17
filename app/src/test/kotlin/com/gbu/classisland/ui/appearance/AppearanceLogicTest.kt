@@ -3,6 +3,7 @@
 package com.gbu.classisland.ui.appearance
 
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.compose.ui.graphics.luminance
 import com.gbu.classisland.data.settings.AppearanceKeys
 import com.gbu.classisland.data.settings.AppearanceRepository
 import com.gbu.classisland.data.settings.AppearanceSettings
@@ -139,22 +140,36 @@ class AppearanceLogicTest {
 
     @Test
     fun darkPhotoGetsLightNavForegroundInBothModes() {
-        // 浅色模式 + 深色照片（毛玻璃）：背景仍偏暗 → 导航用浅色图标
-        assertTrue(effectiveNavLuminance(dark = false, glass = true, alpha = 1f, luminance = 0.2f, bottomLuminance = 0.2f) < 0.46f)
-        // 深色模式 + 深色照片 → 导航用浅色图标
-        assertTrue(effectiveNavLuminance(dark = true, glass = true, alpha = 1f, luminance = 0.2f, bottomLuminance = 0.2f) < 0.46f)
+        // 浅色模式 + 深色照片：背景偏暗 → 文字/图标用浅色（白）
+        assertTrue(photoForegroundIsLight(dark = false, alpha = 1f, luminance = 0.08f))
+        // 深色模式 + 深色照片 → 同样用浅色
+        assertTrue(photoForegroundIsLight(dark = true, alpha = 1f, luminance = 0.08f))
     }
 
     @Test
     fun brightPhotoGetsDarkNavForeground() {
-        assertFalse(effectiveNavLuminance(dark = false, glass = true, alpha = 1f, luminance = 0.85f, bottomLuminance = 0.85f) < 0.46f)
-        // 深色模式下一张很亮的图（普通风格）→ 导航要用深色图标，否则白字看不见
-        assertFalse(effectiveNavLuminance(dark = true, glass = false, alpha = 1f, luminance = 0.9f, bottomLuminance = 0.9f) < 0.46f)
+        // 亮底 → 深色前景，否则白字看不见
+        assertFalse(photoForegroundIsLight(dark = false, alpha = 1f, luminance = 0.85f))
+        assertFalse(photoForegroundIsLight(dark = true, alpha = 1f, luminance = 0.9f))
     }
 
     @Test
     fun transparentImageFallsBackToThemeBaseForNav() {
-        // 图片被调到几乎全透明时，导航背后是主题底色：浅色模式下应偏亮 → 深色图标
-        assertFalse(effectiveNavLuminance(dark = false, glass = true, alpha = 0f, luminance = 0.1f, bottomLuminance = 0.1f) < 0.46f)
+        // 图片被调到全透明时露出浅色主题底 → 用深色前景
+        assertFalse(photoForegroundIsLight(dark = false, alpha = 0f, luminance = 0.1f))
+        // 深色主题全透明时是深底 → 用浅色前景
+        assertTrue(photoForegroundIsLight(dark = true, alpha = 0f, luminance = 0.5f))
+    }
+
+    @Test
+    fun photoScrimReinforcesChosenForeground() {
+        // 深色照片（浅色主题）+ 毛玻璃：用深色薄层，且比普通风格更轻，保留壁纸
+        assertTrue(photoScrimAlpha(darkTheme = false, glass = true, foregroundLight = true) <
+            photoScrimAlpha(darkTheme = false, glass = false, foregroundLight = true))
+        // 浅色照片（浅色主题）：薄层是浅色，托住深色字
+        val lightScrim = photoScrimColor(darkTheme = false, foregroundLight = false)
+        val darkScrim = photoScrimColor(darkTheme = false, foregroundLight = true)
+        assertTrue(lightScrim.luminance() > 0.8f)
+        assertTrue(darkScrim.luminance() < 0.1f)
     }
 }

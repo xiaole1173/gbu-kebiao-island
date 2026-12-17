@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.changedToUp
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gbu.classisland.data.Course
 import com.gbu.classisland.model.SectionTime
+import com.gbu.classisland.ui.appearance.LocalAppearance
 import com.gbu.classisland.ui.common.swipeForPage
 import com.gbu.classisland.util.TimetableEngine
 import java.time.LocalDate
@@ -72,6 +74,7 @@ import java.time.LocalDate
 /** 周课表视图：顶部周次栏 + 课表网格 + 手动添加课程。 */
 @Composable
 fun WeekScreen(viewModel: WeekViewModel = viewModel()) {
+    val appearance = LocalAppearance.current
     val courses by viewModel.courses.collectAsState()
     val selectedWeek by viewModel.selectedWeek.collectAsState()
     val currentWeek by viewModel.currentWeek.collectAsState()
@@ -98,6 +101,10 @@ fun WeekScreen(viewModel: WeekViewModel = viewModel()) {
         viewModel.selectWeek(target)
     }
 
+    // 自定义图片背景：整页保持透明让壁纸完整可见；文字/按钮颜色按照片明暗自适应。
+    val fg = appearance.pageForeground(MaterialTheme.colorScheme.onSurface)
+    val accent = appearance.pageAccent(MaterialTheme.colorScheme.primary)
+
     Column(modifier = Modifier.fillMaxSize()) {
         WeekHeader(
             selectedWeek = selectedWeek,
@@ -109,7 +116,9 @@ fun WeekScreen(viewModel: WeekViewModel = viewModel()) {
             onSelectWeek = { week -> goWeek(week) },
             onAddCourse = { showAdd = true },
             axisLabel = if (isTueThuMode) "周二四时段" else "周一三五时段",
-            onToggleAxis = { isTueThuMode = !isTueThuMode }
+            onToggleAxis = { isTueThuMode = !isTueThuMode },
+            fg = fg,
+            accent = accent
         )
         // 周次切换动画：按方向滑动翻页（下一周从右滑入，上一周从左滑入）
         AnimatedContent(
@@ -190,7 +199,9 @@ private fun WeekHeader(
     onSelectWeek: (Int) -> Unit,
     onAddCourse: () -> Unit,
     axisLabel: String,
-    onToggleAxis: () -> Unit
+    onToggleAxis: () -> Unit,
+    fg: Color,
+    accent: Color
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -201,8 +212,11 @@ private fun WeekHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SemesterSwitcher(semesters, selectedSemester, isCurrentSemester, onSelectSemester)
-            TextButton(onClick = onAddCourse) {
+            SemesterSwitcher(semesters, selectedSemester, isCurrentSemester, onSelectSemester, fg)
+            TextButton(
+                onClick = onAddCourse,
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = accent)
+            ) {
                 androidx.compose.material3.Icon(
                     painter = painterResource(com.gbu.classisland.R.drawable.lucide_plus),
                     contentDescription = "添加课程",
@@ -223,13 +237,16 @@ private fun WeekHeader(
             ) {
                 Text(
                     text = if (isCurrentSemester && currentWeek <= 0) "未开学 · 第 $selectedWeek 周" else "第 $selectedWeek 周",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = fg
                 )
                 // 行轴时段切换：点击在「周一三五时段 / 周二四时段」间切换
                 androidx.compose.material3.OutlinedButton(
                     onClick = onToggleAxis,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.height(32.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f))
                 ) {
                     androidx.compose.material3.Icon(
                         painter = painterResource(com.gbu.classisland.R.drawable.lucide_clock),
@@ -241,8 +258,8 @@ private fun WeekHeader(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButtonCompat("上一周") { onSelectWeek((selectedWeek - 1).coerceAtLeast(1)) }
-                TextButtonCompat("下一周") { onSelectWeek(selectedWeek + 1) }
+                TextButtonCompat("上一周", accent) { onSelectWeek((selectedWeek - 1).coerceAtLeast(1)) }
+                TextButtonCompat("下一周", accent) { onSelectWeek(selectedWeek + 1) }
             }
         }
     }
@@ -268,7 +285,8 @@ private fun SemesterSwitcher(
     semesters: List<String>,
     selected: String,
     isCurrent: Boolean,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    fg: Color
 ) {
     var expanded by remember { mutableStateOf(false) }
     val label = remember(selected, isCurrent) {
@@ -292,7 +310,19 @@ private fun SemesterSwitcher(
             modifier = Modifier
                 .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
                 .width(190.dp),
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = fg,
+                unfocusedTextColor = fg,
+                disabledTextColor = fg,
+                focusedBorderColor = fg.copy(alpha = 0.7f),
+                unfocusedBorderColor = fg.copy(alpha = 0.55f),
+                disabledBorderColor = fg.copy(alpha = 0.4f),
+                cursorColor = fg,
+                focusedTrailingIconColor = fg,
+                unfocusedTrailingIconColor = fg,
+                disabledTrailingIconColor = fg
+            )
         )
         ExposedDropdownMenu(
             expanded = expanded,
@@ -317,8 +347,11 @@ private fun SemesterSwitcher(
 }
 
 @Composable
-private fun TextButtonCompat(text: String, onClick: () -> Unit) {
-    androidx.compose.material3.TextButton(onClick = onClick) {
+private fun TextButtonCompat(text: String, contentColor: Color, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = contentColor)
+    ) {
         Text(text, fontSize = 13.sp)
     }
 }
@@ -401,8 +434,9 @@ fun TimetableGrid(
         computeLayout(courses, week, canvasPx, density, termStart)
     }
     val currentLayout by rememberUpdatedState(layout)
-    // 主题感知的文字色（深色模式下 Canvas 文字/线必须跟随 onSurface，否则黑字看不见）
-    val onSurface = MaterialTheme.colorScheme.onSurface
+    // 直接画在背景上的文字（星期、日期、节次、时间、网格线）：
+    // 自定义图片背景时按照片明暗自适应（深底白字 / 亮底近黑字），否则跟随主题 onSurface。
+    val onSurface = LocalAppearance.current.pageForeground(MaterialTheme.colorScheme.onSurface)
     // 行轴时段表：周一三五 75 分钟 / 周二四 115 分钟
     val axisSections = if (isTueThuMode) com.gbu.classisland.model.DefaultSections.tueThu
     else com.gbu.classisland.model.DefaultSections.list
@@ -483,7 +517,9 @@ private data class GridTexts(
     val rowNumbers: Map<Int, androidx.compose.ui.text.TextLayoutResult>,
     val rowTimes: Map<Int, androidx.compose.ui.text.TextLayoutResult>,
     val blockTitles: Map<BlockKey, androidx.compose.ui.text.TextLayoutResult>,
-    val blockLocs: Map<BlockKey, androidx.compose.ui.text.TextLayoutResult>
+    val blockLocs: Map<BlockKey, androidx.compose.ui.text.TextLayoutResult>,
+    /** 背景偏暗、正文用浅色字时为 true（今天列头高亮等半透明叠层要换成浅色）。 */
+    val lightText: Boolean
 )
 
 private fun buildGridTexts(
@@ -495,7 +531,8 @@ private fun buildGridTexts(
     today: LocalDate,
     onSurface: Color
 ): GridTexts {
-    val dim = onSurface.copy(alpha = 0.55f)
+    // 次要文字（日期、起止时间）也要保证可读：0.55 在 7sp 小字上太淡
+    val dim = onSurface.copy(alpha = 0.80f)
     val holidayRed = Color(0xFFE53935)
     // 节假日天（校历灰色块）：列头标"假"
     val holidayDays = layout.dayRange.filter { day ->
@@ -535,7 +572,7 @@ private fun buildGridTexts(
         val sec = sections.find { it.section == s } ?: return@mapNotNull null
         s to textMeasurer.measure(
             text = androidx.compose.ui.text.buildAnnotatedString { append("${sec.start}-${sec.end}") },
-            style = androidx.compose.ui.text.TextStyle(fontSize = 7.sp, color = dim)
+            style = androidx.compose.ui.text.TextStyle(fontSize = 8.sp, color = dim)
         )
     }.toMap()
 
@@ -562,7 +599,7 @@ private fun buildGridTexts(
     }
     return GridTexts(
         headerLabels, headerDates, holidayDays, rowNumbers, rowTimes,
-        blockTitles, blockLocs
+        blockTitles, blockLocs, onSurface.luminance() > 0.5f
     )
 }
 
@@ -579,7 +616,7 @@ private fun DrawScope.drawColumnHeader(
         val date = termStart?.plusWeeks(week - 1L)?.plusDays((day - 1).toLong())
         if (today == date) {
             drawRect(
-                color = Color(0x1A1B5E9E),
+                color = if (texts.lightText) Color.White.copy(alpha = 0.16f) else Color(0x1A1B5E9E),
                 topLeft = Offset(x, 0f),
                 size = Size(layout.colW, layout.headerH)
             )
@@ -636,7 +673,7 @@ private fun DrawScope.drawGrid(
     maxSection: Int,
     onSurface: Color
 ) {
-    val lineColor = onSurface.copy(alpha = 0.14f)
+    val lineColor = onSurface.copy(alpha = 0.20f)
     // 竖线
     for (i in 0..colCount) {
         val x = rowHeaderW + i * colW

@@ -81,11 +81,14 @@ fun AppearanceBackground(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        // 照片明暗不可控：叠一层很薄的主题底色，保证直接浮在背景上的文字可读。
-                        // 这层与「不透明度」滑杆无关，固定且克制；毛玻璃已经把背景抹匀，所以更薄。
-                        val veil = photoVeil(appearance.dark, bg.luminance, appearance.isGlass)
-                        if (veil.alpha > 0f) {
-                            Box(Modifier.fillMaxSize().background(veil))
+                        // 照片明暗不可控：按整张图的明暗选一层很薄的压暗/提亮层，
+                        // 让浮在背景上的文字统一用浅色或深色前景（见 AppearanceState.photoForegroundIsLight）。
+                        // 毛玻璃下薄层很轻，壁纸的颜色和明暗都保留下来；不再用整页白底盖住壁纸。
+                        val fgLight = appearance.photoForegroundIsLight() ?: false
+                        val a = photoScrimAlpha(appearance.dark, appearance.isGlass, fgLight)
+                        if (a > 0f) {
+                            val scrim = photoScrimColor(appearance.dark, fgLight).copy(alpha = a)
+                            Box(Modifier.fillMaxSize().background(scrim))
                         }
                     }
                 }
@@ -94,16 +97,4 @@ fun AppearanceBackground(
         }
         content()
     }
-}
-
-/**
- * 照片类背景上的可读性薄层颜色。
- *
- * - 浅色外观：底色是浅的、文字是黑的；照片越暗越需要浅色薄层把底提亮。
- * - 深色外观：文字是白的；照片越亮越需要深色薄层压一压。
- * - 毛玻璃风格下背景已被模糊成柔和色块，薄层更轻，保留透出来的颜色。
- */
-private fun photoVeil(dark: Boolean, luminance: Float, glass: Boolean): Color {
-    val a = photoVeilAlpha(dark, luminance, glass)
-    return (if (dark) Color(0xFF101418) else Color(0xFFF5F7FA)).copy(alpha = a)
 }

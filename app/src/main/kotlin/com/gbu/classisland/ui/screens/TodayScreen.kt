@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gbu.classisland.ui.appearance.AppearanceSurface
+import com.gbu.classisland.ui.appearance.LocalAppearance
 import com.gbu.classisland.ui.common.swipeForPage
 import com.gbu.classisland.util.UpcomingClass
 import java.time.format.DateTimeFormatter
@@ -58,6 +60,10 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
     // 看起来就是卡片从屏幕右上角斜着切进来）。只有序号变了才播放滑入动画。
     val enterSeq = remember { changeSeq }
     val today = java.time.LocalDate.now()
+    val appearance = LocalAppearance.current
+    // 自定义图片背景：整页透明保留壁纸，文字/按钮颜色按照片明暗自适应；否则沿用主题色。
+    val fg = appearance.pageForeground(MaterialTheme.colorScheme.onSurface)
+    val accent = appearance.pageAccent(MaterialTheme.colorScheme.primary)
 
     Column(
         modifier = Modifier
@@ -77,7 +83,10 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { viewModel.previousDay() }) { Text("<", fontSize = 20.sp) }
+            TextButton(
+                onClick = { viewModel.previousDay() },
+                colors = ButtonDefaults.textButtonColors(contentColor = accent)
+            ) { Text("<", fontSize = 20.sp) }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.weight(1f)
@@ -86,18 +95,25 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                     text = "${date.monthValue}月${date.dayOfMonth}日 · " +
                         DAY_NAME_CN[date.dayOfWeek.value - 1] + if (date == today) " · 今天" else "",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = fg
                 )
                 Text(
                     text = if (week > 0) "第 $week 周" else "未开学",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = fg.copy(alpha = 0.72f)
                 )
             }
-            TextButton(onClick = { viewModel.nextDay() }) { Text(">", fontSize = 20.sp) }
+            TextButton(
+                onClick = { viewModel.nextDay() },
+                colors = ButtonDefaults.textButtonColors(contentColor = accent)
+            ) { Text(">", fontSize = 20.sp) }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TextButton(onClick = { viewModel.backToToday() }) {
+            TextButton(
+                onClick = { viewModel.backToToday() },
+                colors = ButtonDefaults.textButtonColors(contentColor = accent)
+            ) {
                 Text("回到今天", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -157,6 +173,8 @@ private fun TodayDayContent(
 ) {
     val sessions by viewModel.daySessions.collectAsState()
     val next by viewModel.nextUpcoming.collectAsState()
+    val appearance = LocalAppearance.current
+    val fg = appearance.pageForeground(MaterialTheme.colorScheme.onSurface)
     // 0 = 还在屏幕右侧外，1 = 到位
     val enterProgress = remember { Animatable(if (animateIn) 0f else 1f) }
     LaunchedEffect(Unit) {
@@ -188,11 +206,11 @@ private fun TodayDayContent(
                     if (week <= 0) "还没开学，可切换到开学后的日期查看课表"
                     else "这一天没有课",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.outline
+                    color = fg.copy(alpha = 0.72f)
                 )
             }
         } else {
-            Text("当日课程", style = MaterialTheme.typography.titleMedium)
+            Text("当日课程", style = MaterialTheme.typography.titleMedium, color = fg)
             sessions.forEach { session ->
                 SessionRow(session, highlight = session == next)
             }
@@ -210,11 +228,21 @@ private fun NextClassCard(upcoming: UpcomingClass) {
     // 毛玻璃风格下卡片半透明，让底下模糊后的背景透上来；普通风格用不透明的主题容器色
     // 「正在上课」用主色容器，「下一节课」用主色的浅色调，
     // 两者同色系不同深浅 —— 之前用 secondaryContainer 会让卡片显示成另一种颜色（旧版是绿色）。
+    // 「正在上课」用主色容器；「下一节课」用主题表面融一点主色。
+    // 自定义图片/毛玻璃时不能用低透明度主色（会与照片/模糊背景融在一起，文字看不清）：
+    // 先铺一层接近不透明的主题表面，保证卡内黑/白字始终可读。
+    val solidBase = if (ongoing) MaterialTheme.colorScheme.primaryContainer
+    else androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f
+    )
     val base = if (ongoing) MaterialTheme.colorScheme.primaryContainer
     else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-    val container = if (appearance.isGlass && appearance.hasBackground) {
-        base.copy(alpha = 0.72f)
-    } else base
+    val container = when {
+        appearance.isImageBackground && appearance.isGlass -> solidBase.copy(alpha = 0.92f)
+        appearance.isImageBackground -> solidBase
+        appearance.isGlass && appearance.hasBackground -> solidBase.copy(alpha = 0.85f)
+        else -> base
+    }
     AppearanceSurface(
         appearance = appearance,
         modifier = Modifier.fillMaxWidth(),
@@ -234,7 +262,7 @@ private fun NextClassCard(upcoming: UpcomingClass) {
                 style = MaterialTheme.typography.bodyMedium
             )
             if (c.teacher.isNotBlank()) {
-                Text(c.teacher, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text(c.teacher, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f))
             }
         }
     }
@@ -243,18 +271,20 @@ private fun NextClassCard(upcoming: UpcomingClass) {
 @Composable
 private fun SessionRow(session: UpcomingClass, highlight: Boolean) {
     val c = session.course
+    val appearance = LocalAppearance.current
+    val fg = appearance.pageForeground(MaterialTheme.colorScheme.onSurface)
+    val highlightBg = when {
+        !highlight -> Color.Transparent
+        // 自定义图片背景：用前景色的淡色叠层（深底=淡白、亮底=淡黑），不再用深蓝主色（深底上看不见）
+        appearance.isImageBackground -> fg.copy(alpha = 0.14f)
+        appearance.hasBackground -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (highlight) {
-                    val app = com.gbu.classisland.ui.appearance.LocalAppearance.current
-                    // 有背景时用主色的淡色底，而不是纯 surfaceVariant（那块白底在毛玻璃里很突兀）
-                    if (app.hasBackground) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    else MaterialTheme.colorScheme.surfaceVariant
-                } else Color.Transparent
-            )
+            .background(highlightBg)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -263,20 +293,21 @@ private fun SessionRow(session: UpcomingClass, highlight: Boolean) {
             Text(
                 text = "${session.start.format(timeFmt)}",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = fg
             )
             Text(
                 text = session.end.format(timeFmt),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline
+                color = fg.copy(alpha = 0.72f)
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(c.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(c.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = fg)
             Text(
                 text = (if (c.location.isNotBlank()) c.location + " · " else "") + c.teacher,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = fg.copy(alpha = 0.72f),
                 fontSize = 12.sp
             )
         }
