@@ -112,7 +112,8 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                 ) {
                     ThemePalette.entries.forEach { p ->
                         val selected = settings.paletteId == p.id && !settings.paletteDynamic
-                        val swatch = com.gbu.classisland.ui.theme.themePalettePrimary(p, app.dark)
+                        // 深色玻璃面板上用浅色系色板，避免深色圆点融进深色玻璃
+                        val swatch = com.gbu.classisland.ui.theme.themePalettePrimary(p, app.glassToneIsDark())
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.weight(1f)

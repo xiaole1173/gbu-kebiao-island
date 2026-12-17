@@ -107,7 +107,14 @@ class AppearanceLogicTest {
             blurRadius = 18f
         )
         assertTrue(withBg.isGlass)
-        assertEquals(GLASS_CARD_ALPHA, withBg.surface().alpha, 0.01f)
+        // 浅色模式 + 内置浅色底：浅色玻璃
+        assertFalse(withBg.glassToneIsDark())
+        assertEquals(GLASS_LIGHT_FILL_ALPHA, withBg.surface().alpha, 0.01f)
+        // 深色模式 + 内置深色底：深色玻璃（白字）
+        val darkGlass = withBg.copy(dark = true)
+        assertTrue(darkGlass.glassToneIsDark())
+        assertEquals(GLASS_DARK_FILL_ALPHA, darkGlass.surface().alpha, 0.01f)
+        assertTrue(darkGlass.surface().luminance() < 0.1f)
 
         val noBg = withBg.copy(background = ResolvedBackground.None)
         assertEquals(1f, noBg.surface().alpha)

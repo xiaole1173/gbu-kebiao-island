@@ -40,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gbu.classisland.ui.appearance.AppearanceSurface
+import com.gbu.classisland.ui.appearance.GLASS_DARK_FILL
 import com.gbu.classisland.ui.appearance.LocalAppearance
 import com.gbu.classisland.ui.common.swipeForPage
+import com.gbu.classisland.ui.theme.colors
 import com.gbu.classisland.util.UpcomingClass
 import java.time.format.DateTimeFormatter
 
@@ -231,6 +233,9 @@ private fun NextClassCard(upcoming: UpcomingClass) {
     // 「正在上课」用主色容器；「下一节课」用主题表面融一点主色。
     // 自定义图片/毛玻璃时不能用低透明度主色（会与照片/模糊背景融在一起，文字看不清）：
     // 先铺一层接近不透明的主题表面，保证卡内黑/白字始终可读。
+    val glass = appearance.isGlass && appearance.hasBackground
+    val toneDark = appearance.glassToneIsDark()
+    val pal = appearance.palette.colors(toneDark)
     val solidBase = if (ongoing) MaterialTheme.colorScheme.primaryContainer
     else androidx.compose.ui.graphics.lerp(
         MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary, 0.14f
@@ -238,15 +243,19 @@ private fun NextClassCard(upcoming: UpcomingClass) {
     val base = if (ongoing) MaterialTheme.colorScheme.primaryContainer
     else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     val container = when {
-        appearance.isImageBackground && appearance.isGlass -> solidBase.copy(alpha = 0.92f)
+        glass -> {
+            // 毛玻璃：在深/浅玻璃底里融一点主色作为强调，仍然透出背后的模糊壁纸
+            val glassBase = if (toneDark) GLASS_DARK_FILL else Color(0xFFFFFFFF)
+            androidx.compose.ui.graphics.lerp(glassBase, pal.primary, if (ongoing) 0.30f else 0.16f)
+                .copy(alpha = if (toneDark) 0.64f else 0.55f)
+        }
         appearance.isImageBackground -> solidBase
-        appearance.isGlass && appearance.hasBackground -> solidBase.copy(alpha = 0.85f)
         else -> base
     }
     AppearanceSurface(
         appearance = appearance,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(if (glass) 18.dp else 12.dp),
         color = container
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

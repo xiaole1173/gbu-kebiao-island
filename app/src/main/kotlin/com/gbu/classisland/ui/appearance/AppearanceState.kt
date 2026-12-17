@@ -24,8 +24,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 毛玻璃风格下卡片的半透明度：让背景的模糊影像透出来，同时保证卡内文字可读。 */
-const val GLASS_CARD_ALPHA = 0.62f
+/** 毛玻璃面板：深色玻璃（背景偏暗时）与浅色玻璃（背景偏亮时）的底色调与透明度。 */
+const val GLASS_DARK_FILL_ALPHA = 0.58f
+const val GLASS_LIGHT_FILL_ALPHA = 0.52f
+internal val GLASS_DARK_FILL = Color(0xFF202730)
 
 /**
  * 外观渲染状态：把 [AppearanceSettings] 解析成 UI 直接可用的稳定快照。
@@ -50,16 +52,29 @@ data class AppearanceState(
         get() = (background as? ResolvedBackground.Drawn)?.kind == ResolvedBackground.Drawn.Kind.IMAGE
 
     /**
-     * 卡片等"表面"的颜色。
+     * 毛玻璃面板的色调：背景偏暗用「深色玻璃」（深灰半透明 + 白字，类似 MIUI 控制中心的磨砂面板），
+     * 背景偏亮用「浅色玻璃」（白色半透明 + 深字）。
+     * 内置底色/无背景时跟随明暗模式；自定义图片按照片实际明暗决定。
+     */
+    fun glassToneIsDark(): Boolean {
+        if (!(isGlass && hasBackground)) return dark
+        return if (isImageBackground) (photoForegroundIsLight() ?: dark) else dark
+    }
+
+    /**
+     * 卡片等"表面"的底色。
      *
      * - 普通风格：始终不透明（干净、文字对比度最高）。
-     * - 毛玻璃风格且有背景：半透明，让模糊后的背景透上来。
-     *   「卡片半透明」不再是独立开关——它就是毛玻璃风格的一部分。
+     * - 毛玻璃风格且有背景：半透明玻璃底（深色/浅色玻璃自适应），配合 [AppearanceSurface] 的描边与高光。
      */
-    fun surface(alpha: Float = if (isGlass && hasBackground) GLASS_CARD_ALPHA else 1f): Color =
-        // 卡片色必须比页面底色亮/暗一档，否则同色融在一起看不出层次：
-        // 浅色底 #F5F7FA → 卡片纯白；深色底 #101418 → 卡片 #1B2026。
-        (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha)
+    fun surface(alpha: Float? = null): Color {
+        if (isGlass && hasBackground) {
+            val toneDark = glassToneIsDark()
+            val a = alpha ?: if (toneDark) GLASS_DARK_FILL_ALPHA else GLASS_LIGHT_FILL_ALPHA
+            return (if (toneDark) GLASS_DARK_FILL else Color(0xFFFFFFFF)).copy(alpha = a)
+        }
+        return (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha ?: 1f)
+    }
 
     /**
      * 自定义图片背景上，浮在背景上的内容该用浅色前景（白字）还是深色前景（近黑字）。
