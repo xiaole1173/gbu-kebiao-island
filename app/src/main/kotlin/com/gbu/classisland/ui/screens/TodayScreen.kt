@@ -206,12 +206,12 @@ private fun NextClassCard(upcoming: UpcomingClass) {
     val c = upcoming.course
     val ongoing = upcoming.isOngoing
     val appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current
-    // 毛玻璃/有背景时卡片半透明，让底下的背景透上来；否则用不透明的主题容器色
+    // 毛玻璃风格下卡片半透明，让底下模糊后的背景透上来；普通风格用不透明的主题容器色
     // 「正在上课」用主色容器，「下一节课」用主色的浅色调，
     // 两者同色系不同深浅 —— 之前用 secondaryContainer 会让卡片显示成另一种颜色（旧版是绿色）。
     val base = if (ongoing) MaterialTheme.colorScheme.primaryContainer
     else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-    val container = if (appearance.hasBackground && appearance.translucentCards) {
+    val container = if (appearance.isGlass && appearance.hasBackground) {
         base.copy(alpha = 0.72f)
     } else base
     Card(

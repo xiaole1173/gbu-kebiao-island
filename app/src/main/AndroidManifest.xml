@@ -15,12 +15,6 @@
     <!-- 灵动岛/常驻通知提升到状态栏胶囊（Android 16+） -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- 读取桌面壁纸作为「毛玻璃」背景素材。
-         部分 ROM（如 MIUI）要求该权限才允许读取壁纸；Android 13+ 用 READ_MEDIA_IMAGES。
-         读不到时会自动降级为内置色调，不影响其它功能。 -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-
     <!-- 应用内更新：安装新版本 APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

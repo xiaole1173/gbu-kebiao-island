@@ -51,7 +51,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.gbu.classisland.ui.appearance.LocalAppearance
 import com.gbu.classisland.ui.appearance.NavEntry
-import com.gbu.classisland.ui.appearance.navSurfaceColor
 import com.gbu.classisland.ui.appearance.normalizeNavOrder
 import com.gbu.classisland.ui.screens.AppearanceScreen
 import com.gbu.classisland.ui.screens.SettingsScreen
@@ -86,6 +85,24 @@ fun AppNavHost(
     val navController = rememberNavController()
     val appearanceSettings by appearanceViewModel.appearance.collectAsState()
     val app = LocalAppearance.current
+    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+
+    /**
+     * 顶层页面切换（底部菜单项 / 设置页的「外观」入口共用同一套语义）。
+     *
+     * 关键：从设置页进外观也必须走这套 popUpTo(saveState) + restoreState。
+     * 以前从设置页直接 navigate("appearance") 把外观压在设置之上，之后点底部的「设置」时，
+     * restoreState 会把"设置 + 压在它上面的外观"整套恢复回来，结果人还停在外观页，
+     * 必须按一次系统返回才能回到设置。把外观当普通顶层页切换后，底部每个入口都能直达。
+     */
+    fun switchTopLevel(route: String) {
+        if (currentRoute == route) return
+        navController.navigate(route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     // 底部菜单项：顺序来自外观设置，且一定包含 周课表/今日/设置
     val navItems = remember(appearanceSettings.navOrder, appearanceSettings.appearanceNavIndex) {
@@ -133,7 +150,7 @@ fun AppNavHost(
                 // 有背景/毛玻璃时导航栏完全透明——它和内容区是同一张底，
                 // 任何底色都会在交界处形成一条硬边，看起来就是"中下部割裂"。
                 // 可读性交给选中胶囊与文字颜色来保证。
-                containerColor = if (app.hasBackground) Color.Transparent else navSurfaceColor(app),
+                containerColor = app.navSurface(),
                 tonalElevation = 0.dp
             ) {
                 localOrder.forEachIndexed { index, entry ->
@@ -145,13 +162,7 @@ fun AppNavHost(
                     NavigationBarItem(
                         selected = navController.currentBackStackEntryAsState().value
                             ?.destination?.hierarchy?.any { it.route == entry.route } == true,
-                        onClick = {
-                            navController.navigate(entry.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { switchTopLevel(entry.route) },
                         icon = {
                             Icon(
                                 painter = painterResource(entry.iconRes),
@@ -274,7 +285,7 @@ fun AppNavHost(
             composable(Screen.Settings.route) {
                 PageHost(app) {
                     SettingsScreen(
-                        onOpenAppearance = { navController.navigate(Screen.Appearance.route) }
+                        onOpenAppearance = { switchTopLevel(Screen.Appearance.route) }
                     )
                 }
             }

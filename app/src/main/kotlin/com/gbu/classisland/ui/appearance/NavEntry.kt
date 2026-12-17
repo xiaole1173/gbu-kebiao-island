@@ -72,7 +72,7 @@ fun AppearanceCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        // 有背景/毛玻璃时半透明（让背景透上来）；没有背景时完全不透明，
+        // 毛玻璃风格 + 有背景时半透明（让模糊后的背景透上来）；其余情况完全不透明，
         // 否则白卡片压在浅色底上会看不出边界。
         colors = CardDefaults.cardColors(containerColor = appearance.surface()),
         elevation = CardDefaults.cardElevation(

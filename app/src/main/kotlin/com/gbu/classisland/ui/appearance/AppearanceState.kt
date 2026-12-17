@@ -7,11 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -19,11 +18,13 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import com.gbu.classisland.data.settings.AppearanceRepository
 import com.gbu.classisland.data.settings.AppearanceSettings
-import com.gbu.classisland.data.settings.CustomBackground
 import com.gbu.classisland.ui.theme.ThemePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** 毛玻璃风格下卡片的半透明度：让背景的模糊影像透出来，同时保证卡内文字可读。 */
+const val GLASS_CARD_ALPHA = 0.62f
 
 /**
  * 外观渲染状态：把 [AppearanceSettings] 解析成 UI 直接可用的稳定快照。
@@ -38,24 +39,27 @@ data class AppearanceState(
     val palette: ThemePalette,
     val styleMode: String,
     val background: ResolvedBackground,
-    /** 底色不透明度（0 = 全透，1 = 完全不透） */
-    val scrimAlpha: Float,
-    val translucentCards: Boolean,
     val blurRadius: Float
 ) {
+    /** 毛玻璃风格：背景整体模糊，卡片/面板同时半透明。 */
     val isGlass: Boolean get() = styleMode == AppearanceRepository.STYLE_GLASS
     val hasBackground: Boolean get() = background is ResolvedBackground.Drawn
 
-    /** 卡片等"表面"应该用的颜色：毛玻璃/半透明时留出背景透过来的空间。 */
-    fun surface(alpha: Float = if (translucentCards && hasBackground) 0.62f else 1f): Color =
+    /**
+     * 卡片等"表面"的颜色。
+     *
+     * - 普通风格：始终不透明（干净、文字对比度最高）。
+     * - 毛玻璃风格且有背景：半透明，让模糊后的背景透上来。
+     *   「卡片半透明」不再是独立开关——它就是毛玻璃风格的一部分。
+     */
+    fun surface(alpha: Float = if (isGlass && hasBackground) GLASS_CARD_ALPHA else 1f): Color =
         // 卡片色必须比页面底色亮/暗一档，否则同色融在一起看不出层次：
         // 浅色底 #F5F7FA → 卡片纯白；深色底 #101418 → 卡片 #1B2026。
         (if (dark) Color(0xFF1B2026) else Color(0xFFFFFFFF)).copy(alpha = alpha)
 
-    /** 底部导航栏底色：始终比内容区更实一点，保证图标可读。 */
+    /** 底部导航栏底色：无背景时用实色兜底；有背景时交给外层透明处理。 */
     fun navSurface(): Color =
-        (if (dark) Color(0xFF0C1013) else Color(0xFFFFFFFF))
-            .copy(alpha = if (hasBackground) (scrimAlpha * 0.5f + 0.45f).coerceIn(0.55f, 1f) else 1f)
+        (if (dark) Color(0xFF0C1013) else Color(0xFFFFFFFF)).copy(alpha = if (hasBackground) 0f else 1f)
 }
 
 /** 解析后的背景：要么不画，要么画一层渐变/图片。 */
@@ -63,40 +67,39 @@ sealed class ResolvedBackground {
     /** 不画背景（沿用主题 surface）。 */
     data object None : ResolvedBackground()
 
-    /** 画一层渐变或图片，[alpha] 由用户控制。 */
+    /** 画一层渐变或图片。 */
     class Drawn(
         val kind: Kind,
         val builtin: BuiltinBackground? = null,
         val image: ImageBitmap? = null,
         val imagePath: String = "",
+        /** 图片自身的不透明度（0 = 只剩底色，1 = 完整显示）；内置渐变恒为 1。 */
         val alpha: Float = 1f,
-        val fullBleed: Boolean = false
+        /** 图片平均亮度（0..1），决定照片背景上叠多厚的可读性薄层。 */
+        val luminance: Float = 0.5f
     ) : ResolvedBackground() {
-        enum class Kind { BUILTIN, IMAGE, WALLPAPER }
+        enum class Kind { BUILTIN, IMAGE }
 
         // 手写 equals/hashCode：不比较 ImageBitmap 对象本身（每轮解码都是新对象），
-        // 只比较"画哪种、哪张图、多透明"。否则图像对象一换，整棵 UI 就被判定为变化而重建，
-        // 表现为切页后旧画面残留。
+        // 只比较"画哪种、哪张图、多透明"。否则图像对象一换，整棵 UI 就被判定为变化而重建。
         override fun equals(other: Any?): Boolean =
             other is Drawn &&
                 kind == other.kind &&
                 builtin?.id == other.builtin?.id &&
                 imagePath == other.imagePath &&
                 alpha == other.alpha &&
-                fullBleed == other.fullBleed
+                luminance == other.luminance
 
         override fun hashCode(): Int {
             var h = kind.hashCode()
             h = 31 * h + (builtin?.id?.hashCode() ?: 0)
             h = 31 * h + imagePath.hashCode()
             h = 31 * h + alpha.hashCode()
-            h = 31 * h + fullBleed.hashCode()
+            h = 31 * h + luminance.hashCode()
             return h
         }
     }
 }
-
-private const val PREFS_NAME = "appearance_bg_cache"
 
 /**
  * 从设置计算出渲染状态。
@@ -105,7 +108,9 @@ private const val PREFS_NAME = "appearance_bg_cache"
  */
 object AppearanceResolver {
 
-    private val bitmapCache = LinkedHashMap<String, ImageBitmap>()
+    private class Cached(val image: ImageBitmap, val luminance: Float)
+
+    private val bitmapCache = LinkedHashMap<String, Cached>()
     private const val MAX_CACHE = 4
 
     fun resolve(ctx: Context, s: AppearanceSettings, dark: Boolean): AppearanceState {
@@ -113,48 +118,34 @@ object AppearanceResolver {
         val bg = when (s.backgroundMode) {
             AppearanceRepository.BACKGROUND_MODE_IMAGE -> {
                 val entry = s.backgrounds.firstOrNull { it.id == s.currentBackgroundId }
-                val bmp = entry?.let { loadCached(it.path) }
-                if (entry != null && bmp != null) {
+                val cached = entry?.let { loadCached(it.path) }
+                if (entry != null && cached != null) {
                     ResolvedBackground.Drawn(
                         kind = ResolvedBackground.Drawn.Kind.IMAGE,
-                        image = bmp,
+                        image = cached.image,
                         imagePath = entry.path,
-                        alpha = entry.alpha.coerceIn(0f, 1f),
-                        fullBleed = s.backgroundFullBleed
+                        alpha = entry.opacity.coerceIn(0f, 1f),
+                        luminance = cached.luminance
                     )
                 } else {
-                    // 图没了（用户清了数据/文件被删）→ 回退内置，不让界面变成空白
-                    ResolvedBackground.Drawn(
-                        kind = ResolvedBackground.Drawn.Kind.BUILTIN,
-                        builtin = BuiltinBackgrounds.byId(s.builtinBackgroundId),
-                        alpha = s.scrimAlpha.coerceIn(0f, 1f),
-                        fullBleed = s.backgroundFullBleed
-                    )
+                    // 图没了（用户清了数据/文件被删）→ 回到干净的主题底色，不让界面变成空白
+                    ResolvedBackground.None
                 }
             }
             AppearanceRepository.BACKGROUND_MODE_BUILTIN -> {
                 val builtin = BuiltinBackgrounds.byId(s.builtinBackgroundId)
-                // 「纯净底色」= 明确不要任何背景层，直接露出主题的白底/黑底。
-                // 这里不能再受"铺满整个界面"开关影响 —— 否则用户开了铺满后
-                // 选纯净底色会被当成"有背景"，多压一层灰，再也回不到纯白（旧版的卡死问题）。
+                // 「纯净底色」= 不画背景层，直接露出主题的白底/黑底。
                 if (builtin.id == BuiltinBackgrounds.PLAIN.id) {
                     ResolvedBackground.None
                 } else {
                     ResolvedBackground.Drawn(
                         kind = ResolvedBackground.Drawn.Kind.BUILTIN,
                         builtin = builtin,
-                        // 内置色调是"选一个颜色"，不是照片，alpha 固定 1：
-                        // 否则透明度滑杆被拖到 0 时所有色调都会变成透明，看起来全是同一个白。
-                        alpha = 1f,
-                        fullBleed = s.backgroundFullBleed
+                        // 内置色调是"选一个颜色"，不是照片，固定不透明。
+                        alpha = 1f
                     )
                 }
             }
-            AppearanceRepository.BACKGROUND_MODE_WALLPAPER -> ResolvedBackground.Drawn(
-                kind = ResolvedBackground.Drawn.Kind.WALLPAPER,
-                alpha = s.scrimAlpha.coerceIn(0f, 1f),
-                fullBleed = true
-            )
             else -> ResolvedBackground.None
         }
         return AppearanceState(
@@ -163,39 +154,35 @@ object AppearanceResolver {
             palette = palette,
             styleMode = s.styleMode,
             background = bg,
-            scrimAlpha = s.scrimAlpha.coerceIn(0f, 1f),
-            translucentCards = s.translucentCards,
-            blurRadius = s.blurRadius
+            blurRadius = s.blurRadius.coerceIn(0f, 40f)
         )
     }
 
-    private fun loadCached(path: String): ImageBitmap? {
+    private fun loadCached(path: String): Cached? {
         val f = File(path)
         if (!f.exists()) return null
-        val key = path + "#" + f.lastModified()
+        val key = path + "#" + f.lastModified() + "#" + f.length()
         bitmapCache[key]?.let { hit ->
             // 命中后挪到队尾，实现 LRU
             bitmapCache.remove(key)
             bitmapCache[key] = hit
             return hit
         }
-        val bmp = decodeSampled(f)
-        if (bmp == null) {
-            return null
-        }
-        val image = bmp.asImageBitmap()
-        bitmapCache[key] = image
+        val bmp = decodeSampled(f) ?: return null
+        val cached = Cached(bmp.asImageBitmap(), averageLuminance(bmp))
+        bitmapCache[key] = cached
         while (bitmapCache.size > MAX_CACHE) {
             val oldest = bitmapCache.keys.firstOrNull() ?: break
             bitmapCache.remove(oldest)
         }
-        return image
+        return cached
     }
 
     /** 按屏幕量级降采样解码，避免 4000x3000 的原图直接把内存吃满。 */
     private fun decodeSampled(f: File): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
         // 目标最长边 2048 足够铺满手机屏，再大只是浪费内存
@@ -203,6 +190,24 @@ object AppearanceResolver {
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         BitmapFactory.decodeFile(f.absolutePath, opts)
     }.getOrNull()
+
+    /** 采样 12×12 个点估算图片平均亮度（0..1），只用于决定照片上覆盖多厚的可读性薄层。 */
+    private fun averageLuminance(bmp: Bitmap): Float = runCatching {
+        val w = bmp.width
+        val h = bmp.height
+        if (w <= 0 || h <= 0) return@runCatching 0.5f
+        var sum = 0.0
+        var n = 0
+        for (iy in 0 until 12) {
+            val y = ((iy + 0.5f) * h / 12f).toInt().coerceIn(0, h - 1)
+            for (ix in 0 until 12) {
+                val x = ((ix + 0.5f) * w / 12f).toInt().coerceIn(0, w - 1)
+                sum += Color(bmp.getPixel(x, y)).luminance()
+                n++
+            }
+        }
+        if (n == 0) 0.5f else (sum / n).toFloat()
+    }.getOrDefault(0.5f)
 
     /** 导入用户选的图片：拷到私有目录，返回可长期使用的路径。 */
     suspend fun importImage(ctx: Context, source: android.net.Uri, name: String): File? =
@@ -212,10 +217,14 @@ object AppearanceResolver {
                 val safe = name.substringBeforeLast('.').take(24)
                     .replace(Regex("[^\\p{L}\\p{N}_-]"), "_")
                     .ifBlank { "bg" }
-                val dest = File(dir, "bg_" + System.currentTimeMillis() + "_" + safe + ".jpg")
+                val dest = File(dir, "bg_" + System.currentTimeMillis() + "_" + safe + ".img")
                 ctx.contentResolver.openInputStream(source)?.use { input ->
                     dest.outputStream().use { out -> input.copyTo(out) }
                 } ?: return@runCatching null
+                if (dest.length() <= 0L) {
+                    dest.delete()
+                    return@runCatching null
+                }
                 dest
             }.getOrNull()
         }
@@ -224,71 +233,20 @@ object AppearanceResolver {
     fun deleteFile(path: String) {
         runCatching { File(path).takeIf { it.exists() }?.delete() }
     }
-
-    /** 估算一张图的平均亮度，用于自动决定卡片该用浅字还是深字（可选增强）。 */
-    fun averageLuminance(bg: ResolvedBackground): Float? {
-        if (bg !is ResolvedBackground.Drawn) return null
-        if (bg.kind != ResolvedBackground.Drawn.Kind.IMAGE || bg.image == null) return null
-        return null
-    }
 }
 
 /** 供 Composition 读取的当前外观状态（App 根部注入）。 */
 val LocalAppearance = staticCompositionLocalOf<AppearanceState> {
-    error("LocalAppearance 未注入：应由 outerAppearance() 在根部提供")
+    error("LocalAppearance 未注入：应由 ProvideAppearance 在根部提供")
 }
 
 @Composable
 fun rememberAppearance(repo: AppearanceRepository, systemDark: Boolean): AppearanceState {
     val context = LocalContext.current
     val settings by repo.appearance.collectAsState(initial = AppearanceSettings())
-    // 用 derivedStateOf 而不是直接 remember：
-    // AppearanceState 里带 ImageBitmap，作为 remember 的 key 会因位图对象身份变化而反复重建整棵页面树，
-    // 那正是"切页后旧画面残留"的来源。这里只让真正影响渲染的字段驱动重组。
-    return remember(context) {
-        derivedStateOf {
-            AppearanceResolver.resolve(context, settings, settings.isDark(systemDark))
-        }
-    }.value
-}
-
-/** 当前背景是否"偏亮"，决定叠加层要不要压暗以保证文字可读。 */
-fun AppearanceState.needsDarkScrim(): Boolean {
-    val bg = background
-    if (bg !is ResolvedBackground.Drawn) return false
-    val base = when (bg.kind) {
-        ResolvedBackground.Drawn.Kind.IMAGE -> bg.image?.let { luminanceOf(it) } ?: 0.5f
-        ResolvedBackground.Drawn.Kind.BUILTIN -> bg.builtin?.swatch(dark)?.luminance() ?: 0.5f
-        else -> 0.5f
+    // 直接按（设置 + 当前系统明暗）计算：位图有进程级缓存，不会重复解码。
+    // 不能把 systemDark 关进只认 context 的 remember 里，否则运行中切换系统明暗时不会跟着变。
+    return remember(context, settings, systemDark) {
+        AppearanceResolver.resolve(context, settings, settings.isDark(systemDark))
     }
-    return base > 0.6f && !dark
 }
-
-private fun luminanceOf(image: ImageBitmap): Float {
-    // 采样 12x12 个点判断整体明暗，比整图逐像素快且足够准（拿到的是 sRGB int）
-    return runCatching {
-        val w = image.width
-        val h = image.height
-        if (w <= 0 || h <= 0) return@runCatching 0.5f
-        val pixels = IntArray(w * h)
-        image.readPixels(pixels)
-        var sum = 0.0
-        var n = 0
-        val stepX = (w / 12).coerceAtLeast(1)
-        val stepY = (h / 12).coerceAtLeast(1)
-        var y = 0
-        while (y < h) {
-            var x = 0
-            while (x < w) {
-                sum += Color(pixels[y * w + x]).luminance()
-                n++
-                x += stepX
-            }
-            y += stepY
-        }
-        if (n == 0) 0.5f else (sum / n).toFloat()
-    }.getOrDefault(0.5f)
-}
-
-/** 背景候选预览用的代表色。 */
-fun CustomBackground.swatch(): Color = Color(0xFF3F4750)

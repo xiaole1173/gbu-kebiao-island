@@ -32,7 +32,7 @@ class AppearanceViewModel(app: Application) : AndroidViewModel(app) {
     val appearance: StateFlow<AppearanceSettings> =
         repo.appearance.stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceSettings())
 
-    /** 导入图片的结果提示（导入失败要让用户看见原因，不能静默）。 */
+    /** 导入图片失败时的提示（不能静默失败）。 */
     val message = MutableStateFlow<String?>(null)
 
     fun clearMessage() { message.value = null }
@@ -47,66 +47,34 @@ class AppearanceViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setPaletteDynamic(enabled) }
 
     // ── 风格 / 毛玻璃 ───────────────────────────────────────────────────
-    fun setStyleMode(mode: String) = viewModelScope.launch {
-        repo.setStyleMode(mode)
-        // 切到毛玻璃风格时，若当前没有任何背景，直接把背景层切到"桌面壁纸"，
-        // 否则用户点"毛玻璃"看到的还是白底，会以为功能没生效。
-        if (mode == AppearanceRepository.STYLE_GLASS &&
-            appearance.value.backgroundMode == AppearanceRepository.BACKGROUND_MODE_NONE
-        ) {
-            repo.setBackgroundMode(AppearanceRepository.BACKGROUND_MODE_WALLPAPER)
-            repo.setBackgroundFullBleed(true)
-        }
-    }
+    fun setStyleMode(mode: String) = viewModelScope.launch { repo.setStyleMode(mode) }
 
     fun setBlurRadius(radius: Float) = viewModelScope.launch { repo.setBlurRadius(radius) }
 
-    fun setTranslucentCards(enabled: Boolean) =
-        viewModelScope.launch { repo.setTranslucentCards(enabled) }
-
     // ── 背景 ────────────────────────────────────────────────────────────
-    fun setBackgroundMode(mode: String) = viewModelScope.launch { repo.setBackgroundMode(mode) }
-
     fun setBuiltinBackground(id: String) = viewModelScope.launch {
         repo.setBuiltinBackgroundId(id)
-        repo.setBackgroundMode(AppearanceRepository.BACKGROUND_MODE_BUILTIN)
     }
 
     fun setCurrentBackground(id: String) = viewModelScope.launch { repo.setCurrentBackgroundId(id) }
 
-    fun setScrimAlpha(alpha: Float) = viewModelScope.launch { repo.setScrimAlpha(alpha) }
-
-    fun setFullBleed(full: Boolean) = viewModelScope.launch { repo.setBackgroundFullBleed(full) }
-
-    /** 使用系统桌面壁纸作为背景（毛玻璃风格的素材来源）。 */
-    fun useWallpaperBackground() = viewModelScope.launch {
-        repo.setBackgroundMode(AppearanceRepository.BACKGROUND_MODE_WALLPAPER)
-        repo.setBackgroundFullBleed(true)
-        // 透明度若停在 0%，背景会被画成完全透明，用户会以为"壁纸没透出来"。
-        // 切到壁纸时给一个能看见的默认值。
-        // 选「桌面壁纸 / 透出后方」时给一个"能明显看到后面"的默认透明度，
-        // 否则用户切过去只看到一层实色，会以为功能没生效。
-        if (appearance.value.scrimAlpha > 0.75f) repo.setScrimAlpha(0.35f)
-    }
-
     /** 导入一张自定义背景：拷贝到私有目录并加入列表、立即选中。 */
-    fun importBackground(uri: Uri, displayName: String, relativeAlpha: Float) = viewModelScope.launch {
+    fun importBackground(uri: Uri, displayName: String) = viewModelScope.launch {
         val ctx = getApplication<Application>()
         val file = AppearanceResolver.importImage(ctx, uri, displayName)
         if (file == null) {
-            message.value = "导入失败：无法读取这张图片"
+            message.value = "无法读取这张图片"
             return@launch
         }
         val bg = CustomBackground(
             id = newBackgroundId(),
             name = displayName.substringBeforeLast('.').ifBlank { "自定义背景" }.take(20),
             path = file.absolutePath,
-            alpha = relativeAlpha.coerceIn(0f, 1f),
+            opacity = 1f,
             createdAt = System.currentTimeMillis()
         )
         repo.addBackground(bg)
-        repo.setScrimAlpha(relativeAlpha.coerceIn(0f, 1f))
-        message.value = "已保存并切换到「" + bg.name + "」"
+        message.value = null
     }
 
     /** 删除一张自定义背景（同时删掉私有目录里的副本）。 */
@@ -115,6 +83,7 @@ class AppearanceViewModel(app: Application) : AndroidViewModel(app) {
         AppearanceResolver.deleteFile(bg.path)
     }
 
+    /** 调整某张自定义背景的不透明度（0 = 只剩底色，1 = 完整显示）。 */
     fun setBackgroundAlpha(id: String, alpha: Float) =
         viewModelScope.launch { repo.updateBackgroundAlpha(id, alpha) }
 

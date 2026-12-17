@@ -2,6 +2,7 @@
 // Copyright (C) 2026 影 / Shadow / xiaole1173
 package com.gbu.classisland.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,12 +29,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gbu.classisland.R
 import com.gbu.classisland.data.settings.AppearanceRepository
-import com.gbu.classisland.navigation.Screen
 import com.gbu.classisland.ui.appearance.AppearanceCard
 import com.gbu.classisland.ui.appearance.AppearanceSectionTitle
 import com.gbu.classisland.ui.appearance.BackgroundSection
@@ -59,7 +58,7 @@ import com.gbu.classisland.ui.appearance.normalizeNavOrder
 import com.gbu.classisland.ui.theme.ThemePalette
 
 /**
- * 「外观」页：底部菜单定制 / 纯白纯黑 / 自定义背景 / 毛玻璃 / 颜色风格。
+ * 「外观」页：明暗 / 颜色风格 / 风格（毛玻璃）/ 背景 / 底部菜单定制。
  *
  * 所有改动立即生效并落盘（DataStore），没有"保存"按钮——外观这类偏好边看边调更直觉。
  */
@@ -77,7 +76,7 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
         // ── 明暗模式 ─────────────────────────────────────────────────────
         item(key = "mode") {
             AppearanceCard(app) {
-                AppearanceSectionTitle("外观模式", "纯白是浅色外观，纯黑是深色外观，可手动切换")
+                AppearanceSectionTitle("明暗模式")
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     ModeTile(
@@ -105,7 +104,7 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
         // ── 颜色风格 ─────────────────────────────────────────────────────
         item(key = "palette") {
             AppearanceCard(app) {
-                AppearanceSectionTitle("颜色风格", "选一个主色调，整个 app 的按钮/高亮/卡片都会跟着变")
+                AppearanceSectionTitle("颜色风格")
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -129,37 +128,39 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                                         else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
                                         shape = CircleShape
                                     )
-                                    .clickable { viewModel.setPalette(p.id) }
+                                    .clickable {
+                                        if (settings.paletteDynamic) viewModel.setPaletteDynamic(false)
+                                        viewModel.setPalette(p.id)
+                                    }
                             )
                             Text(
                                 p.label,
                                 fontSize = 9.sp,
-                                color = MaterialTheme.colorScheme.outline,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.outline,
                                 maxLines = 1,
                                 modifier = Modifier.padding(top = 3.dp)
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("跟随桌面壁纸取色", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "开启后主色按壁纸自动生成，会覆盖上面选的色",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            fontSize = 11.sp
+                // 跟随系统壁纸取色是 Android 12+ 的系统能力（Material You），
+                // 不读取壁纸文件、不需要权限，也不受动态壁纸影响；低版本没有该能力，直接不显示开关。
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("跟随壁纸取色", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = settings.paletteDynamic,
+                            onCheckedChange = viewModel::setPaletteDynamic
                         )
                     }
-                    Switch(
-                        checked = settings.paletteDynamic,
-                        onCheckedChange = viewModel::setPaletteDynamic
-                    )
                 }
             }
         }
@@ -167,7 +168,7 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
         // ── 风格（毛玻璃）────────────────────────────────────────────────
         item(key = "style") {
             AppearanceCard(app) {
-                AppearanceSectionTitle("风格", "毛玻璃风格让背景透出来，整个 app 有磨砂质感")
+                AppearanceSectionTitle("风格")
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -175,9 +176,9 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("毛玻璃风格", style = MaterialTheme.typography.bodyMedium)
+                        Text("毛玻璃", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "卡片变成半透明磨砂，能看到背后的背景或桌面壁纸",
+                            "背景模糊 · 卡片半透明",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline,
                             fontSize = 11.sp
@@ -194,18 +195,13 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                     )
                 }
                 if (settings.styleMode == AppearanceRepository.STYLE_GLASS) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("卡片半透明", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Switch(
-                            checked = settings.translucentCards,
-                            onCheckedChange = viewModel::setTranslucentCards
+                    if (!app.hasBackground) {
+                        Text(
+                            "选择背景后可见效果",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 6.dp)
                         )
                     }
                     BlurSlider(settings.blurRadius, viewModel::setBlurRadius)
@@ -220,14 +216,10 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                     appearance = app,
                     settings = settings,
                     onBuiltin = viewModel::setBuiltinBackground,
-                    onWallpaper = viewModel::useWallpaperBackground,
-                    onImport = { uri, name, alpha ->
-                        viewModel.importBackground(uri, name, alpha)
-                    },
+                    onPickImage = { uri, name -> viewModel.importBackground(uri, name) },
                     onSelectCustom = viewModel::setCurrentBackground,
                     onRemoveCustom = viewModel::removeBackground,
-                    onAlpha = viewModel::setScrimAlpha,
-                    onFullBleed = viewModel::setFullBleed
+                    onAlpha = viewModel::setBackgroundAlpha
                 )
             }
         }
@@ -235,7 +227,7 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
         // ── 底部菜单定制 ─────────────────────────────────────────────────
         item(key = "nav") {
             AppearanceCard(app) {
-                AppearanceSectionTitle("底部菜单", "长按某一项后上下拖动，即可调整顺序")
+                AppearanceSectionTitle("底部菜单")
                 Spacer(Modifier.height(6.dp))
                 val navEntries = normalizeNavOrder(
                     settings.navOrder,
@@ -254,15 +246,11 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("在底部菜单显示「外观」", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "关掉后只能从设置页进入外观",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        "在底部菜单显示「外观」",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = settings.appearanceNavIndex >= 0,
                         onCheckedChange = viewModel::setAppearanceInNav
@@ -285,13 +273,6 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                     optionLabel = { it.label },
                     onSelect = { viewModel.setStartRoute(it.route) }
                 )
-                Text(
-                    "下次启动生效",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
             }
         }
 
@@ -300,7 +281,7 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        containerColor = MaterialTheme.colorScheme.errorContainer
                     )
                 ) {
                     Row(
@@ -308,7 +289,12 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(message ?: "", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Text(
+                            message ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
                         OutlinedButton(onClick = viewModel::clearMessage, modifier = Modifier.height(32.dp)) {
                             Text("知道了", fontSize = 11.sp)
                         }
@@ -363,13 +349,13 @@ private fun ModeTile(
     }
 }
 
-/** 模糊强度滑杆。 */
+/** 磨砂强度（模糊半径）滑杆。 */
 @Composable
 private fun BlurSlider(value: Float, onChange: (Float) -> Unit) {
     var local by remember(value) { mutableFloatStateOf(value) }
-    Column {
+    Column(Modifier.padding(top = 6.dp)) {
         Text(
-            "磨砂强度 " + local.toInt() + "dp",
+            "磨砂强度 " + local.toInt(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline
         )
@@ -410,7 +396,7 @@ private fun NavOrderRow(entry: NavEntry, dragging: Boolean, index: Int) {
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.outline
         )
-        // 拖动手柄（纯文字，不用 emoji 图标）
+        // 拖动手柄（纯文字）
         Text("≡", fontSize = 18.sp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
     }
 }
