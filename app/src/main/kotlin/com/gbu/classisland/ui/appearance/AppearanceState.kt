@@ -164,7 +164,7 @@ sealed class ResolvedBackground {
         /** 图片底部区域的亮度（0..1），用于决定底部导航栏用浅色还是深色图标。 */
         val bottomLuminance: Float = 0.5f
     ) : ResolvedBackground() {
-        enum class Kind { BUILTIN, IMAGE }
+        enum class Kind { BUILTIN, IMAGE, AMBIENT }
 
         // 手写 equals/hashCode：不比较 ImageBitmap 对象本身（每轮解码都是新对象），
         // 只比较"画哪种、哪张图、多透明"。否则图像对象一换，整棵 UI 就被判定为变化而重建。
@@ -203,7 +203,7 @@ object AppearanceResolver {
 
     fun resolve(ctx: Context, s: AppearanceSettings, dark: Boolean): AppearanceState {
         val palette = ThemePalette.fromId(s.paletteId)
-        val bg = when (s.backgroundMode) {
+        val rawBg = when (s.backgroundMode) {
             AppearanceRepository.BACKGROUND_MODE_IMAGE -> {
                 val entry = s.backgrounds.firstOrNull { it.id == s.currentBackgroundId }
                 val cached = entry?.let { loadCached(it.path) }
@@ -237,6 +237,16 @@ object AppearanceResolver {
             }
             else -> ResolvedBackground.None
         }
+        // 毛玻璃需要一层"底"才能看出磨砂与透色；用户没选背景（纯净底色）或图片丢失时，
+        // 用当前色板生成一层柔和的主题氛围底，保证纯白/纯黑模式下开毛玻璃也真的有效果。
+        val bg = if (rawBg is ResolvedBackground.None &&
+            s.styleMode == AppearanceRepository.STYLE_GLASS
+        ) {
+            ResolvedBackground.Drawn(
+                kind = ResolvedBackground.Drawn.Kind.AMBIENT,
+                alpha = 1f
+            )
+        } else rawBg
         return AppearanceState(
             settings = s,
             dark = dark,

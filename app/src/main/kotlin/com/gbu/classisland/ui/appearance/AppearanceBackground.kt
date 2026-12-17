@@ -11,13 +11,17 @@ import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.gbu.classisland.ui.theme.colors
 
 /**
  * 全屏背景层：把"当前外观"的背景真正画出来。
@@ -92,9 +96,51 @@ fun AppearanceBackground(
                         }
                     }
                 }
+                ResolvedBackground.Drawn.Kind.AMBIENT -> {
+                    AmbientBackdrop(appearance, Modifier.fillMaxSize())
+                }
             }
             ResolvedBackground.None -> Unit
         }
         content()
+    }
+}
+
+/**
+ * 纯白/纯黑模式下没有选任何背景、但打开了毛玻璃时的默认「主题氛围底」：
+ * 以当前色板的主色/辅色在浅底（或深底）上铺一层柔和的渐变光晕。
+ * 它只作为磨砂玻璃下方的底图，颜色克制，不抢内容；切回普通风格即恢复纯净底色。
+ */
+@Composable
+private fun AmbientBackdrop(appearance: AppearanceState, modifier: Modifier = Modifier) {
+    val dark = appearance.dark
+    val p = appearance.palette.colors(dark)
+    val base = if (dark) Color(0xFF0C1219) else Color(0xFFF3F6FB)
+    val c1 = lerp(base, p.primary, if (dark) 0.34f else 0.20f)
+    val c2 = lerp(base, p.secondary, if (dark) 0.24f else 0.12f)
+    val glowA = p.primary.copy(alpha = if (dark) 0.38f else 0.24f)
+    val glowB = p.secondary.copy(alpha = if (dark) 0.28f else 0.16f)
+    ComposeCanvas(modifier) {
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(c1, base, c2),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height)
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(glowA, Color.Transparent),
+                center = Offset(size.width * 0.12f, size.height * 0.08f),
+                radius = size.width * 0.95f
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(glowB, Color.Transparent),
+                center = Offset(size.width * 0.92f, size.height * 0.72f),
+                radius = size.width * 1.05f
+            )
+        )
     }
 }
