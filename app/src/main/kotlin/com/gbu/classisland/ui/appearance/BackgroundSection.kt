@@ -63,7 +63,8 @@ import java.io.File
  * 背景小节：内置底色 / 自定义图片（可存多张、可切换、可删）。
  *
  * - 自定义背景的导入走系统相册选择器（GetContent），不需要读存储权限。
- * - 不透明度只属于自定义图片本身：0% = 只剩底色，100% = 图片完整显示。
+ * - 「背景强度」只属于自定义图片本身：0% = 只剩主题底色，100% = 原图完整显示；
+ *   图片在最底层、后面只有纯白/纯黑主题底色，所以降低强度看起来像图片变亮/变暗，本质是向底色淡出。
  * - 桌面壁纸读取已移除（MIUI / 动态壁纸下不可靠）。
  */
 @Composable
@@ -201,10 +202,10 @@ fun BackgroundSection(
                 ) { Text("删除当前", fontSize = 13.sp) }
             }
 
-            // 不透明度：只作用于当前这张图片
+            // 背景强度：只作用于当前这张图片（底层是主题底色，降低强度=向底色淡出，不是调色温/滤镜）
             val shown = (localAlpha * 100).toInt().coerceIn(0, 100)
             Text(
-                "背景不透明度 $shown%",
+                "背景强度 $shown%",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline
             )
@@ -214,6 +215,12 @@ fun BackgroundSection(
                 onValueChangeFinished = { currentBg?.id?.let { onAlpha(it, localAlpha) } },
                 valueRange = 0f..1f,
                 modifier = Modifier.height(32.dp)
+            )
+            Text(
+                "100% 原图，越低越融入底色",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                fontSize = 11.sp
             )
         }
     }

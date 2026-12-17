@@ -28,7 +28,8 @@ data class CustomBackground(
     /** 私有目录里的绝对路径 */
     val path: String,
     /**
-     * 这张背景自身的不透明度（0..1，1 = 完整显示，0 = 完全透明只剩底色）。
+     * 这张背景自身的强度 / 图层 alpha（0..1，1 = 原图完整显示，0 = 完全融入主题底色）。
+     * 界面文案叫「背景强度」：底层是纯白/纯黑底色，降低它视觉上像明暗变化，本质是向底色淡出。
      *
      * 注意字段名是 opacity 而不是旧版的 alpha：旧版把「不透明度」错误地叠加到了压暗层上，
      * 存下来的 alpha 值不可信；换字段名后旧 JSON 里的 alpha 会被忽略，已保存的图片按 1 正常显示。
@@ -225,7 +226,7 @@ class AppearanceRepository(private val settings: SettingsRepository) {
         }
     }
 
-    /** 单独更新某张背景的不透明度（每张背景各自记住）。 */
+    /** 单独更新某张背景的强度（每张背景各自记住）。 */
     suspend fun updateBackgroundAlpha(id: String, opacity: Float) = edit { prefs ->
         val next = prefs.readBackgrounds().map {
             if (it.id == id) it.copy(opacity = opacity.coerceIn(0f, 1f)) else it
