@@ -2,7 +2,9 @@ package com.gbu.classisland.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
 import com.gbu.classisland.edu.EduApi
 import kotlinx.coroutines.Dispatchers
@@ -110,37 +112,68 @@ object UpdateManager {
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         val file = File(dir, APK_FILE_NAME)
+        val part = File(dir, "$APK_FILE_NAME.part")
         val client = EduApi.defaultClient()
-        client.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { resp ->
-            if (!resp.isSuccessful) error("下载失败（HTTP ${resp.code}）")
-            val body = resp.body ?: error("下载失败：空响应")
-            val total = body.contentLength()
-            var read = 0L
-            file.outputStream().use { out ->
-                body.byteStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        read += n
-                        if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+        try {
+            client.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { resp ->
+                if (!resp.isSuccessful) error("下载失败（HTTP ${resp.code}）")
+                val body = resp.body ?: error("下载失败：空响应")
+                val total = body.contentLength()
+                var read = 0L
+                part.outputStream().use { out ->
+                    body.byteStream().use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            read += n
+                            if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+                        }
                     }
                 }
+                if (total > 0 && read != total) error("下载不完整，请重试")
             }
+            // 下载完成后整体替换，避免中断留下半截 APK 被当成可复用缓存
+            if (!part.renameTo(file)) {
+                file.delete()
+                if (!part.renameTo(file)) {
+                    part.copyTo(file, overwrite = true)
+                    part.delete()
+                }
+            }
+        } catch (e: Throwable) {
+            part.delete()
+            throw e
         }
-        // 记录已下载版本，供后续复用
+        // 记录已下载版本（仅作记录；复用前会校验 APK 自身的版本）
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_DOWNLOADED_CODE, info.versionCode).apply()
         file
     }
 
-    /** 已下载且匹配指定版本的本地 APK（未安装前可复用，避免重复下载）；无则 null。 */
+    /**
+     * 已下载且确实属于指定版本的本地 APK（未安装前可复用，避免重复下载）；无则 null。
+     * 直接解析 APK 本身的包名与 versionCode 校验，不信任缓存记录或文件大小。
+     */
     fun downloadedApk(context: Context, versionCode: Int): File? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getInt(KEY_DOWNLOADED_CODE, 0) != versionCode) return null
         val f = File(context.cacheDir, "update/$APK_FILE_NAME")
-        return f.takeIf { it.exists() && it.length() > 0 }
+        if (!f.isFile || f.length() == 0L) return null
+        val archive = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(f.absolutePath, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(f.absolutePath, 0)
+            }
+        }.getOrNull() ?: return null
+        val apkCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archive.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        return f.takeIf { matchesCachedApk(context.packageName, versionCode, archive.packageName, apkCode) }
     }
 
     /** 是否已授予"安装未知来源应用"。 */

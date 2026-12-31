@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 同步状态。 */
 sealed class SyncUiState {
@@ -93,14 +94,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             updateState.value = UpdateUiState.Downloading(0f)
             runCatching {
-                val file = UpdateManager.download(app, info) { p ->
+                val cached = withContext(Dispatchers.IO) { UpdateManager.downloadedApk(app, info.versionCode) }
+                val file = cached ?: UpdateManager.download(app, info) { p ->
                     updateState.value = UpdateUiState.Downloading(p)
                 }
                 if (UpdateManager.install(app, file)) {
-                    // 已交给系统安装器，等用户确认
+                    // 已交给系统安装器，等用户确认；恢复按钮，用户取消后再次点击会复用已下载包
+                    updateState.value = UpdateUiState.Available(info)
                 } else {
-                    updateState.value = UpdateUiState.Error("请先允许「安装未知来源应用」")
                     UpdateManager.openInstallPermissionSettings(app)
+                    // 已下载的包会保留，授权返回后再次点击「立即更新」可直接复用
+                    updateState.value = UpdateUiState.Available(info)
                 }
             }.onFailure { e ->
                 updateState.value = UpdateUiState.Error("下载失败：${e.message}")

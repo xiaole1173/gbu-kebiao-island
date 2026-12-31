@@ -90,22 +90,6 @@ class AppearanceViewModel(app: Application) : AndroidViewModel(app) {
     // ── 底部菜单顺序 / 默认页 ───────────────────────────────────────────
     fun setNavOrder(routes: List<String>) = viewModelScope.launch { repo.setNavOrder(routes) }
 
-    /** 是否把「外观」放进底部菜单。关掉时若启动页正是外观，回退到周课表，避免启动进不去。 */
-    fun setAppearanceInNav(show: Boolean) = viewModelScope.launch {
-        if (show) {
-            if (!appearance.value.navOrder.contains("appearance")) {
-                val cur = appearance.value.navOrder.filter { it != "appearance" }
-                // 放回「设置」前（与默认顺序一致）；没有设置项时放末尾
-                val settingsIdx = cur.indexOf("settings")
-                val idx = if (settingsIdx >= 0) settingsIdx else cur.size
-                repo.setNavOrder(cur.take(idx) + "appearance" + cur.drop(idx))
-            }
-        } else {
-            repo.setNavOrder(appearance.value.navOrder.filter { it != "appearance" })
-            if (appearance.value.startRoute == "appearance") repo.setStartRoute("week")
-        }
-    }
-
     fun setStartRoute(route: String) = viewModelScope.launch {
         repo.setStartRoute(route)
         // 同步镜像一份，供下次冷启动时同步读取（DataStore 只能异步读）

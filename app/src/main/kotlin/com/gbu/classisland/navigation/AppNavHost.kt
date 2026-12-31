@@ -27,8 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,7 +43,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -53,19 +52,29 @@ import com.gbu.classisland.ui.appearance.NavEntry
 import com.gbu.classisland.ui.appearance.normalizeNavOrder
 import com.gbu.classisland.ui.screens.AppearanceScreen
 import com.gbu.classisland.ui.screens.AcademicScreen
+import com.gbu.classisland.ui.screens.MoreScreen
+import com.gbu.classisland.ui.screens.MoreSubpage
+import com.gbu.classisland.ui.screens.CourseSelectionScreen
+import com.gbu.classisland.ui.screens.RoomBookingScreen
 import com.gbu.classisland.ui.screens.SettingsScreen
 import com.gbu.classisland.ui.screens.TodayScreen
 import com.gbu.classisland.ui.screens.WeekScreen
 import com.gbu.classisland.ui.screens.AppearanceViewModel
 
-/** 顶层路由。 */
+/** 顶层路由及更多中的子页面。 */
 sealed class Screen(val route: String, val label: String) {
     data object Week : Screen("week", "周课表")
     data object Today : Screen("today", "今日")
     data object Academic : Screen("academic", "学业")
     data object Settings : Screen("settings", "设置")
+    data object More : Screen("more", "更多")
     data object Appearance : Screen("appearance", "外观")
+    data object CourseSelection : Screen("course_selection", "抢课")
+    data object RoomBooking : Screen("room_booking", "教室预约")
 }
+
+private val moreChildren = setOf(Screen.Academic.route, Screen.Appearance.route,
+    Screen.CourseSelection.route, Screen.RoomBooking.route)
 
 /** 页面切换动画时长（短淡入淡出：避免新旧页面长时间同时渲染导致的切页卡顿）。 */
 private val pageAnim = tween<Float>(260)
@@ -73,10 +82,18 @@ private val pageAnim = tween<Float>(260)
 /** 页面切换：淡入淡出 + 轻微横向位移（旧版只有 140ms 纯淡入，太快且无位移，看起来像"没动画"）。 */
 private val pageSlide = tween<androidx.compose.ui.unit.IntOffset>(300)
 
-/** 起始路由在默认菜单顺序里的位置（用于方向判断的初值）。 */
-private fun startIndexOf(route: String): Int =
-    com.gbu.classisland.ui.appearance.NavEntry.entries.indexOfFirst { it.route == route }
-        .let { if (it >= 0) it else 0 }
+/** 前进进入子页、返回更多采用相反的方向；底层菜单切换沿实际排序。 */
+internal fun pageSlideDirection(from: String?, to: String?, navOrder: List<String>): Int {
+    val more = Screen.More.route
+    if (from == more && to in moreChildren) return 1
+    if (from in moreChildren && to == more) return -1
+
+    val fromParent = if (from in moreChildren) more else from
+    val toParent = if (to in moreChildren) more else to
+    val fromIndex = navOrder.indexOf(fromParent)
+    val toIndex = navOrder.indexOf(toParent)
+    return if (fromIndex >= 0 && toIndex >= 0 && toIndex < fromIndex) -1 else 1
+}
 
 @Composable
 fun AppNavHost(
@@ -88,33 +105,36 @@ fun AppNavHost(
     val app = LocalAppearance.current
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
-    /**
-     * 顶层页面切换（底部菜单项 / 设置页的「外观」入口共用同一套语义）。
-     *
-     * 关键：从设置页进外观也必须走这套 popUpTo(saveState) + restoreState。
-     * 以前从设置页直接 navigate("appearance") 把外观压在设置之上，之后点底部的「设置」时，
-     * restoreState 会把"设置 + 压在它上面的外观"整套恢复回来，结果人还停在外观页，
-     * 必须按一次系统返回才能回到设置。把外观当普通顶层页切换后，底部每个入口都能直达。
-     */
+    /** 切底栏前退出更多子页面，保存与恢复的始终是顶层页面。 */
     fun switchTopLevel(route: String) {
-        if (currentRoute == route) return
+        var canRestore = true
+        if (navController.currentDestination?.route in moreChildren) {
+            // 升级时可能恢复旧导航栈，其中没有更多页；此时直接回到顶层。
+            canRestore = navController.popBackStack(Screen.More.route, inclusive = false)
+        }
+        if (navController.currentDestination?.route == route) return
         navController.navigate(route) {
-            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            popUpTo(navController.graph.startDestinationId) { saveState = canRestore }
             launchSingleTop = true
-            restoreState = true
+            restoreState = canRestore
         }
     }
 
+    fun openMoreChild(route: String) {
+        if (navController.currentDestination?.route == Screen.More.route) {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
+    fun backToMore() = switchTopLevel(Screen.More.route)
+
     // 底部菜单项：顺序来自外观设置，且一定包含 周课表/今日/设置
-    val navItems = remember(appearanceSettings.navOrder, appearanceSettings.appearanceNavIndex) {
-        normalizeNavOrder(
-            appearanceSettings.navOrder,
-            appearanceSettings.appearanceNavIndex >= 0
-        )
+    val navItems = remember(appearanceSettings.navOrder) {
+        normalizeNavOrder(appearanceSettings.navOrder)
     }
 
     // 拖拽排序的本地顺序（松手才提交，避免每帧写盘）
-    val localOrder = remember { mutableStateListOf<NavEntry>() }
+    val localOrder = remember { mutableStateListOf<NavEntry>().apply { addAll(navItems) } }
     LaunchedEffect(navItems) {
         val same = localOrder.size == navItems.size && localOrder.indices.all { localOrder[it] == navItems[it] }
         if (!same) {
@@ -125,13 +145,8 @@ fun AppNavHost(
 
     var draggingRoute by remember { mutableStateOf<String?>(null) }
 
-    // 记录上一次停留的底部页索引，用于判断切页方向（右切 → 新页从右进；左切 → 从左进）
-    var lastIndex by remember { mutableIntStateOf(startIndexOf(initialRoute)) }
-    fun indexOfRoute(route: String?): Int {
-        if (route == null) return lastIndex
-        val i = localOrder.indexOfFirst { it.route == route }
-        return if (i >= 0) i else lastIndex
-    }
+    fun slideDirection(from: String?, to: String?): Int =
+        pageSlideDirection(from, to, localOrder.map { it.route })
     var dragOffsetX by remember { mutableStateOf(0f) }
     var itemWidthPx by remember { mutableStateOf(0f) }
 
@@ -170,15 +185,14 @@ fun AppNavHost(
                 containerColor = if (app.hasBackground) Color.Transparent else navTint,
                 tonalElevation = 0.dp
             ) {
-                localOrder.forEachIndexed { index, entry ->
+                localOrder.forEach { entry -> key(entry.route) {
                     val dragged = draggingRoute == entry.route
                     val draggedElevation by animateFloatAsState(
                         targetValue = if (dragged) 8f else 0f,
                         label = "navDragElevation"
                     )
                     NavigationBarItem(
-                        selected = navController.currentBackStackEntryAsState().value
-                            ?.destination?.hierarchy?.any { it.route == entry.route } == true,
+                        selected = entry.route == if (currentRoute in moreChildren) Screen.More.route else currentRoute,
                         onClick = { switchTopLevel(entry.route) },
                         icon = {
                             Icon(
@@ -198,7 +212,7 @@ fun AppNavHost(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .onSizeChanged { if (itemWidthPx == 0f) itemWidthPx = it.width.toFloat() }
+                            .onSizeChanged { itemWidthPx = it.width.toFloat() }
                             .zIndex(if (dragged) 1f else 0f)
                             .graphicsLayer {
                                 if (dragged) {
@@ -253,7 +267,7 @@ fun AppNavHost(
                                 )
                             }
                     )
-                }
+                } }
             }
         }
     ) { innerPadding ->
@@ -262,56 +276,61 @@ fun AppNavHost(
             navController = navController,
             startDestination = initialRoute,
             modifier = Modifier.padding(innerPadding),
-            // 按"标签在菜单中的相对位置"决定滑动方向：
-            //   往右切（目标索引更大）→ 新页从右侧滑入、旧页向左退出
-            //   往左切（目标索引更小）→ 新页从左侧滑入、旧页向右退出
-            // 这样才符合底部导航的直觉（与旧版左右滑动翻周的语义一致）。
+            // 更多进入子页时向前推进、返回时反向退出，底栏切换继续按菜单相对位置决定方向。
             enterTransition = {
-                val to = indexOfRoute(targetState.destination.route)
-                val from = indexOfRoute(initialState.destination.route)
-                val dir = if (to >= from) 1 else -1
-                lastIndex = to
+                val dir = slideDirection(initialState.destination.route, targetState.destination.route)
                 androidx.compose.animation.fadeIn(pageAnim) +
                     androidx.compose.animation.slideInHorizontally(pageSlide) { w -> dir * w / 10 }
             },
             exitTransition = {
-                val to = indexOfRoute(targetState.destination.route)
-                val from = indexOfRoute(initialState.destination.route)
-                val dir = if (to >= from) 1 else -1
+                val dir = slideDirection(initialState.destination.route, targetState.destination.route)
                 androidx.compose.animation.fadeOut(tween(180)) +
                     androidx.compose.animation.slideOutHorizontally(tween(220)) { w -> -dir * w / 14 }
             },
             popEnterTransition = {
-                val to = indexOfRoute(targetState.destination.route)
-                val from = indexOfRoute(initialState.destination.route)
-                val dir = if (to >= from) 1 else -1
+                val dir = slideDirection(initialState.destination.route, targetState.destination.route)
                 androidx.compose.animation.fadeIn(pageAnim) +
                     androidx.compose.animation.slideInHorizontally(pageSlide) { w -> dir * w / 10 }
             },
             popExitTransition = {
-                val to = indexOfRoute(targetState.destination.route)
-                val from = indexOfRoute(initialState.destination.route)
-                val dir = if (to >= from) 1 else -1
+                val dir = slideDirection(initialState.destination.route, targetState.destination.route)
                 androidx.compose.animation.fadeOut(tween(180)) +
                     androidx.compose.animation.slideOutHorizontally(tween(220)) { w -> -dir * w / 14 }
             }
         ) {
             composable(Screen.Week.route) { PageHost(app) { WeekScreen() } }
             composable(Screen.Today.route) { PageHost(app) { TodayScreen() } }
+            composable(Screen.More.route) { PageHost(app) { MoreScreen(onOpen = ::openMoreChild) } }
             composable(Screen.Academic.route) {
                 PageHost(app) {
-                    AcademicScreen(onOpenSettings = { switchTopLevel(Screen.Settings.route) })
+                    MoreSubpage(Screen.Academic.label, ::backToMore) {
+                        AcademicScreen(onOpenSettings = { switchTopLevel(Screen.Settings.route) })
+                    }
                 }
             }
             composable(Screen.Settings.route) {
-                PageHost(app) {
-                    SettingsScreen(
-                        onOpenAppearance = { switchTopLevel(Screen.Appearance.route) }
-                    )
-                }
+                PageHost(app) { SettingsScreen() }
             }
             composable(Screen.Appearance.route) {
-                PageHost(app) { AppearanceScreen(viewModel = appearanceViewModel) }
+                PageHost(app) {
+                    MoreSubpage(Screen.Appearance.label, ::backToMore) {
+                        AppearanceScreen(viewModel = appearanceViewModel)
+                    }
+                }
+            }
+            composable(Screen.CourseSelection.route) {
+                PageHost(app) {
+                    MoreSubpage(Screen.CourseSelection.label, ::backToMore) {
+                        CourseSelectionScreen(onOpenSettings = { switchTopLevel(Screen.Settings.route) })
+                    }
+                }
+            }
+            composable(Screen.RoomBooking.route) {
+                PageHost(app) {
+                    MoreSubpage(Screen.RoomBooking.label, ::backToMore) {
+                        RoomBookingScreen(onOpenSettings = { switchTopLevel(Screen.Settings.route) })
+                    }
+                }
             }
         }
     }

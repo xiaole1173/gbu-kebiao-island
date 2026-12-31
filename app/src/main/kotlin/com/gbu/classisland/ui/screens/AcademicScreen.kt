@@ -24,7 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gbu.classisland.ui.appearance.LocalAppearance
 
 /**
- * 「学业」顶层页：底部只占一个菜单项，页内用「考试 / 成绩」两个分段切换。
+ * 「学业」子页面，页内用「考试 / 成绩」两个分段切换。
  *
  * - 考试：个人考试查询
  * - 成绩：总评成绩（个人成绩查询）+ 期中成绩（期中成绩查询）
@@ -48,13 +48,6 @@ fun AcademicScreen(
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp)
         ) {
-            Text(
-                text = "学业",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = fg
-            )
-            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)

@@ -3,6 +3,7 @@
 package com.gbu.classisland.ui.appearance
 
 import com.gbu.classisland.data.settings.AppearanceSettings
+import com.gbu.classisland.data.settings.normalizeStartRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,13 +14,10 @@ class NavOrderTest {
 
     @Test
     fun defaultOrderHasAllEntries() {
-        val r = normalizeNavOrder(
-            listOf("week", "today", "academic", "appearance", "settings"), true
-        )
+        val r = normalizeNavOrder(listOf("week", "today", "academic", "appearance", "settings"))
         assertEquals(
             listOf(
-                NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC,
-                NavEntry.APPEARANCE, NavEntry.SETTINGS
+                NavEntry.WEEK, NavEntry.TODAY, NavEntry.MORE, NavEntry.SETTINGS
             ),
             r
         )
@@ -27,45 +25,41 @@ class NavOrderTest {
 
     @Test
     fun customOrderIsKept() {
-        val r = normalizeNavOrder(listOf("settings", "academic", "week", "today"), false)
+        val r = normalizeNavOrder(listOf("settings", "academic", "week", "today"))
         assertEquals(
-            listOf(NavEntry.SETTINGS, NavEntry.ACADEMIC, NavEntry.WEEK, NavEntry.TODAY),
+            listOf(NavEntry.SETTINGS, NavEntry.MORE, NavEntry.WEEK, NavEntry.TODAY),
             r
         )
     }
 
     @Test
-    fun legacyDefaultOrderGetsAcademicBeforeAppearance() {
-        // 0.4.x 老用户保存的默认顺序：补上合并后的「学业」，且排在「外观 / 设置」前
-        val r = normalizeNavOrder(listOf("week", "today", "appearance", "settings"), true)
+    fun legacyAppearanceBecomesMore() {
+        val r = normalizeNavOrder(listOf("week", "today", "appearance", "settings"))
         assertEquals(
             listOf(
-                NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC,
-                NavEntry.APPEARANCE, NavEntry.SETTINGS
+                NavEntry.WEEK, NavEntry.TODAY, NavEntry.MORE, NavEntry.SETTINGS
             ),
             r
         )
     }
 
     @Test
-    fun legacyOrderWithoutAppearanceGetsAcademicBeforeSettings() {
-        val r = normalizeNavOrder(listOf("week", "today", "settings"), false)
+    fun legacyOrderWithoutAppearanceGetsMoreBeforeSettings() {
+        val r = normalizeNavOrder(listOf("week", "today", "settings"))
         assertEquals(
-            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC, NavEntry.SETTINGS),
+            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.MORE, NavEntry.SETTINGS),
             r
         )
     }
 
     @Test
-    fun oldSeparateExamAndGradeEntriesCollapseIntoAcademic() {
-        // 若本机曾保存过拆开的「考试 / 成绩」两项，升级后合并成一个「学业」，不会重复占位
+    fun oldSeparateExamAndGradeEntriesCollapseIntoMore() {
         val r = normalizeNavOrder(
-            listOf("week", "today", "exams", "grades", "appearance", "settings"), true
+            listOf("week", "today", "exams", "grades", "appearance", "settings")
         )
         assertEquals(
             listOf(
-                NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC,
-                NavEntry.APPEARANCE, NavEntry.SETTINGS
+                NavEntry.WEEK, NavEntry.TODAY, NavEntry.MORE, NavEntry.SETTINGS
             ),
             r
         )
@@ -74,34 +68,44 @@ class NavOrderTest {
     @Test
     fun missingRequiredEntriesAreRestored() {
         // 只保存了 today：周课表 / 学业 / 设置必须补回来，否则用户可能无法回到这些入口
-        val r = normalizeNavOrder(listOf("today"), false)
+        val r = normalizeNavOrder(listOf("today"))
         assertTrue(r.contains(NavEntry.WEEK))
         assertTrue(r.contains(NavEntry.TODAY))
-        assertTrue(r.contains(NavEntry.ACADEMIC))
+        assertTrue(r.contains(NavEntry.MORE))
         assertTrue(r.contains(NavEntry.SETTINGS))
         assertEquals(NavEntry.WEEK, r.first())
     }
 
     @Test
     fun duplicatesAndUnknownAreDropped() {
-        val r = normalizeNavOrder(listOf("week", "week", "bogus", "today"), false)
+        val r = normalizeNavOrder(listOf("week", "week", "bogus", "today"))
         assertEquals(r.distinct(), r)
         assertFalse(r.any { it.route == "bogus" })
     }
 
     @Test
-    fun appearanceHiddenWhenDisabled() {
-        val r = normalizeNavOrder(listOf("week", "today", "appearance", "settings"), false)
-        assertFalse(r.contains(NavEntry.APPEARANCE))
+    fun featureRoutesNeverBecomeIndependentTabs() {
+        val r = normalizeNavOrder(listOf("week", "more", "today", "academic", "appearance", "course_selection", "room_booking", "settings"))
+        assertEquals(listOf(NavEntry.WEEK, NavEntry.MORE, NavEntry.TODAY, NavEntry.SETTINGS), r)
     }
 
     @Test
     fun emptyOrderFallsBackToRequired() {
-        val r = normalizeNavOrder(emptyList(), false)
+        val r = normalizeNavOrder(emptyList())
         assertEquals(
-            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC, NavEntry.SETTINGS),
+            listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.MORE, NavEntry.SETTINGS),
             r
         )
+    }
+
+    @Test
+    fun oldStartupPagesResolveToMore() {
+        for (route in listOf("academic", "appearance", "course_selection", "room_booking", "exams", "grades")) {
+            assertEquals("more", normalizeStartRoute(route))
+        }
+        assertEquals("today", normalizeStartRoute("today"))
+        assertEquals("settings", normalizeStartRoute("settings"))
+        assertEquals("week", normalizeStartRoute("unknown"))
     }
 }
 

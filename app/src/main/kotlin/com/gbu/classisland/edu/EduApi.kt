@@ -13,7 +13,9 @@ import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import java.util.concurrent.TimeUnit
 
 /**
@@ -163,7 +165,10 @@ class EduApi(
     internal suspend fun postForAcademic(
         path: String,
         form: Map<String, String>? = null,
-        jsonBody: String? = null
+        jsonBody: String? = null,
+        roleCode: String? = null,
+        refererPath: String = "/authentication/main",
+        write: Boolean = false
     ): String = withContext(Dispatchers.IO) {
         if (normalizedBase.isBlank()) {
             throw AcademicException(AcademicErrorKind.NOT_CONFIGURED, "未配置教务系统地址")
@@ -172,7 +177,8 @@ class EduApi(
             val requestBuilder = Request.Builder()
                 .url("$normalizedBase/${path.trimStart('/')}")
                 .header("X-Requested-With", "XMLHttpRequest")
-                .header("Referer", "$normalizedBase/authentication/main")
+                .header("Referer", "$normalizedBase$refererPath")
+            if (roleCode != null) requestBuilder.header("RoleCode", roleCode)
             val body = when {
                 jsonBody != null -> jsonBody.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
                 form != null -> FormBody.Builder().apply {
@@ -180,8 +186,17 @@ class EduApi(
                 }.build()
                 else -> ByteArray(0).toRequestBody(null)
             }
-            val request = requestBuilder.post(body).build()
-            client.newCall(request).execute().use { resp ->
+            // 业务写入需要禁止 OkHttp 的重试及重定向后续请求（例如 503 Retry-After: 0）。
+            val requestBody = if (write) object : RequestBody() {
+                override fun contentType() = body.contentType()
+                override fun contentLength() = body.contentLength()
+                override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+                override fun isOneShot() = true
+            } else body
+            val request = requestBuilder.post(requestBody).build()
+            val requestClient = if (write) client.newBuilder()
+                .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build() else client
+            requestClient.newCall(request).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 // 未登录时服务端会把接口 302 到登录页；OkHttp 自动跟随后 URL 不再等于请求地址。
                 if (resp.request.url != request.url) {
@@ -395,4 +410,5 @@ class MemoryCookieJar : CookieJar {
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> =
         cache[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+
 }

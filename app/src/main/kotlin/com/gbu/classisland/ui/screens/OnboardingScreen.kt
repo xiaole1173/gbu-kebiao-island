@@ -24,11 +24,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,13 +50,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gbu.classisland.R
 import com.gbu.classisland.update.UpdateManager
 
 /**
@@ -134,6 +141,10 @@ fun AddressSetupScreen(
                 onValueChange = { authUrl = it },
                 label = { Text("统一认证地址") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -141,6 +152,10 @@ fun AddressSetupScreen(
                 onValueChange = { eduUrl = it },
                 label = { Text("教务系统地址") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.weight(1f))
@@ -173,6 +188,7 @@ private fun LoginStep(
     val settings by viewModel.settings.collectAsState()
     var userName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var eduUrl by remember { mutableStateOf(settings?.eduBaseUrl ?: "") }
     var eduAuthUrl by remember { mutableStateOf(settings?.eduAuthBaseUrl ?: "") }
 
@@ -202,6 +218,10 @@ private fun LoginStep(
             onValueChange = { eduAuthUrl = it },
             label = { Text("统一认证地址") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                autoCorrectEnabled = false
+            ),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -209,6 +229,10 @@ private fun LoginStep(
             onValueChange = { eduUrl = it },
             label = { Text("教务系统地址") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                autoCorrectEnabled = false
+            ),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -224,7 +248,29 @@ private fun LoginStep(
             onValueChange = { password = it },
             label = { Text(if (hasCredentials) "密码（留空使用原密码）" else "密码") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            // 必须声明为密码键盘：只设 visualTransformation 只负责"显示成星号"，
+            // 输入法仍按普通文本框处理，中文输入法会进入拼音组合/联想并改写密码。
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false
+            ),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        painter = painterResource(
+                            // 图标反映当前状态：密文时显示"闭眼"，明文时显示"睁眼"。
+                            if (passwordVisible) R.drawable.lucide_eye else R.drawable.lucide_eye_off
+                        ),
+                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
         Button(

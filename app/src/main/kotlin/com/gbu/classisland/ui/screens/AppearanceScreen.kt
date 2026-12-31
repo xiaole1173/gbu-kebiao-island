@@ -230,10 +230,7 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
             AppearanceCard(app) {
                 AppearanceSectionTitle("底部菜单")
                 Spacer(Modifier.height(6.dp))
-                val navEntries = normalizeNavOrder(
-                    settings.navOrder,
-                    settings.appearanceNavIndex >= 0
-                )
+                val navEntries = normalizeNavOrder(settings.navOrder)
                 DragReorderColumn(
                     items = navEntries,
                     keyOf = { it.route },
@@ -241,30 +238,10 @@ fun AppearanceScreen(viewModel: AppearanceViewModel = viewModel()) {
                 ) { entry, dragging, index ->
                     NavOrderRow(entry = entry, dragging = dragging, index = index)
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "在底部菜单显示「外观」",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = settings.appearanceNavIndex >= 0,
-                        onCheckedChange = viewModel::setAppearanceInNav
-                    )
-                }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
                 // 启动默认页
-                val startOptions = if (settings.appearanceNavIndex >= 0) {
-                    NavEntry.entries.toList()
-                } else {
-                    NavEntry.entries.filter { it != NavEntry.APPEARANCE }
-                }
+                val startOptions = navEntries
                 val startEntry = startOptions.firstOrNull { it.route == settings.startRoute }
                     ?: NavEntry.WEEK
                 SimpleDropdown(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +59,6 @@ import com.gbu.classisland.model.DefaultSections
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onOpenAppearance: () -> Unit = {},
     viewModel: SettingsViewModel = viewModel()
 ) {
     val settings by viewModel.settings.collectAsState()
@@ -141,41 +142,6 @@ fun SettingsScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
         item {
-            // ── 外观入口 ──────────────────────────────────────────────────
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable { onOpenAppearance() },
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
-            ) {
-                Row(
-                    Modifier.padding(16.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    androidx.compose.material3.Icon(
-                        painter = androidx.compose.ui.res.painterResource(com.gbu.classisland.R.drawable.lucide_palette),
-                        contentDescription = null,
-                        modifier = Modifier.height(22.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "外观",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            "底部菜单顺序、纯白纯黑、自定义背景、毛玻璃、颜色风格",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
             // ── 教务同步 ──────────────────────────────────────────────────
             com.gbu.classisland.ui.appearance.AppearanceSurface(
                 appearance = com.gbu.classisland.ui.appearance.LocalAppearance.current,
@@ -194,6 +160,10 @@ fun SettingsScreen(
                         onValueChange = { eduAuthUrl = it },
                         label = { Text("统一认证地址") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            autoCorrectEnabled = false
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -201,6 +171,10 @@ fun SettingsScreen(
                         onValueChange = { eduUrl = it },
                         label = { Text("教务系统地址") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            autoCorrectEnabled = false
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,6 +203,12 @@ fun SettingsScreen(
                         onValueChange = { password = it },
                         label = { Text(if (hasCredentials) "密码（留空使用原密码）" else "密码") },
                         singleLine = true,
+                        // 必须声明为密码键盘：只设 visualTransformation 只负责"显示成星号"，
+                        // 输入法仍按普通文本框处理，中文输入法会进入拼音组合/联想并改写密码。
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false
+                        ),
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )

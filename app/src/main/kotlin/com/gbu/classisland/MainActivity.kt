@@ -44,6 +44,7 @@ import com.gbu.classisland.ui.appearance.rememberAppearance
 import com.gbu.classisland.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.gbu.classisland.ui.screens.AddressSetupScreen
 import com.gbu.classisland.ui.screens.OnboardingScreen
 import com.gbu.classisland.ui.theme.ClassIslandTheme
@@ -134,7 +135,7 @@ private fun FirstRunGateAndNav() {
     val runUpdate: suspend (android.content.Context, UpdateManager.UpdateInfo) -> Unit = { ctx, info ->
         updateDownloading = true
         runCatching {
-            val file = UpdateManager.downloadedApk(ctx, info.versionCode)
+            val file = withContext(Dispatchers.IO) { UpdateManager.downloadedApk(ctx, info.versionCode) }
                 ?: UpdateManager.download(ctx, info) { }
             if (!UpdateManager.install(ctx, file)) {
                 pendingUpdate = info
@@ -256,13 +257,12 @@ internal object AppearanceStartRoute {
     private const val KEY = "start_route"
 
     fun readOnce(context: android.content.Context): String =
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(KEY, "week")
-            ?.takeIf { it in setOf("week", "today", "academic", "appearance", "settings") }
-            ?: "week"
+        com.gbu.classisland.data.settings.normalizeStartRoute(
+            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(KEY, "week")
+        )
 
     fun write(context: android.content.Context, route: String) {
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .edit().putString(KEY, route).apply()
+            .edit().putString(KEY, com.gbu.classisland.data.settings.normalizeStartRoute(route)).apply()
     }
 }

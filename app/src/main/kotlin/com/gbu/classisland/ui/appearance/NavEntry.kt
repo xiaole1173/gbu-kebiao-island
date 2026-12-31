@@ -35,12 +35,11 @@ import androidx.compose.ui.unit.sp
 import com.gbu.classisland.navigation.Screen
 import com.gbu.classisland.ui.theme.buildColorScheme
 
-/** 底部菜单里可以出现的全部条目（含"外观"）。 */
+/** 底部菜单的全部入口。 */
 enum class NavEntry(val route: String, val label: String, val iconRes: Int) {
     WEEK("week", "周课表", com.gbu.classisland.R.drawable.lucide_calendar),
     TODAY("today", "今日", com.gbu.classisland.R.drawable.lucide_clock),
-    ACADEMIC("academic", "学业", com.gbu.classisland.R.drawable.lucide_graduation_cap),
-    APPEARANCE("appearance", "外观", com.gbu.classisland.R.drawable.lucide_palette),
+    MORE("more", "更多", com.gbu.classisland.R.drawable.lucide_grid),
     SETTINGS("settings", "设置", com.gbu.classisland.R.drawable.lucide_settings);
 
     companion object {
@@ -50,20 +49,20 @@ enum class NavEntry(val route: String, val label: String, val iconRes: Int) {
 
 /**
  * 把保存的菜单顺序归一化成一个"一定合法"的列表：
- * 去掉重复与未知项，补上漏掉的项，并保证 周课表/今日/学业/设置 一定在（否则用户可能把自家 app 锁进死角）。
- * 「外观」是否出现由 [appearanceInNav] 决定，位置按保存的顺序尽量保留。
+ * 旧版学业/外观等入口合并为更多，保留其最早的位置及其他入口的相对顺序。
  */
-fun normalizeNavOrder(saved: List<String>, appearanceInNav: Boolean): List<NavEntry> {
+fun normalizeNavOrder(saved: List<String>): List<NavEntry> {
     val canonical = NavEntry.entries.toList()
-    val required = listOf(NavEntry.WEEK, NavEntry.TODAY, NavEntry.ACADEMIC, NavEntry.SETTINGS)
     val result = mutableListOf<NavEntry>()
     saved.forEach { r ->
-        NavEntry.fromRoute(r)?.let { e ->
-            if ((e != NavEntry.APPEARANCE || appearanceInNav) && e !in result) result.add(e)
+        val entry = NavEntry.fromRoute(r) ?: when (r) {
+            "academic", "appearance", "exams", "grades", "course_selection", "room_booking" -> NavEntry.MORE
+            else -> null
         }
+        if (entry != null && entry !in result) result.add(entry)
     }
     // 缺失的必备项按规范顺序插入到「它的下一个已存在项」之前（避免新功能总被甩到末尾）
-    required.forEach { entry ->
+    canonical.forEach { entry ->
         if (entry !in result) {
             val nextExisting = canonical.drop(canonical.indexOf(entry) + 1)
                 .firstOrNull { it in result }

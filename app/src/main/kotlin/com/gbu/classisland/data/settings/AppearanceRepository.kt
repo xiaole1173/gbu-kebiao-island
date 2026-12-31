@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -67,9 +66,7 @@ data class AppearanceSettings(
     val blurRadius: Float = 18f,
 
     /** 底部菜单项顺序（Screen.route 列表；缺项或乱序时由 UI 侧归一化） */
-    val navOrder: List<String> = listOf("week", "today", "academic", "appearance", "settings"),
-    /** 「外观」入口在底部菜单的位置；-1 = 不显示在底部菜单（只从设置页进） */
-    val appearanceNavIndex: Int = 3,
+    val navOrder: List<String> = listOf("week", "today", "more", "settings"),
     /** 启动默认进入的界面 route */
     val startRoute: String = "week"
 ) {
@@ -92,13 +89,19 @@ object AppearanceKeys {
     val BACKGROUNDS = stringPreferencesKey("ap_backgrounds_json")
     val BLUR_RADIUS = floatPreferencesKey("ap_blur_radius")
     val NAV_ORDER = stringPreferencesKey("ap_nav_order")
-    val APPEARANCE_NAV_INDEX = intPreferencesKey("ap_appearance_nav_index")
     val START_ROUTE = stringPreferencesKey("ap_start_route")
     /** 旧版设置里就存在的明暗键，升级时迁移过来（保留用户已经做过的选择） */
     val LEGACY_THEME_MODE = stringPreferencesKey("theme_mode")
 }
 
 private const val BUILTIN_PLAIN = "plain"
+
+/** 旧版启动页迁移到更多；启动目的地永远是可以直接从底栏返回的页面。 */
+internal fun normalizeStartRoute(route: String?): String = when (route) {
+    "week", "today", "settings", "more" -> route
+    "academic", "appearance", "exams", "grades", "course_selection", "room_booking" -> "more"
+    else -> "week"
+}
 
 private val appearanceJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -156,8 +159,7 @@ internal fun Preferences.decodeAppearance(): AppearanceSettings {
         backgrounds = backgrounds,
         blurRadius = (this[AppearanceKeys.BLUR_RADIUS] ?: d.blurRadius).coerceIn(0f, 40f),
         navOrder = navOrder,
-        appearanceNavIndex = this[AppearanceKeys.APPEARANCE_NAV_INDEX] ?: d.appearanceNavIndex,
-        startRoute = this[AppearanceKeys.START_ROUTE] ?: d.startRoute
+        startRoute = normalizeStartRoute(this[AppearanceKeys.START_ROUTE])
     )
 }
 
@@ -204,9 +206,7 @@ class AppearanceRepository(private val settings: SettingsRepository) {
     suspend fun setNavOrder(routes: List<String>) =
         edit { it[AppearanceKeys.NAV_ORDER] = routes.joinToString(",") }
 
-    suspend fun setAppearanceNavIndex(index: Int) = edit { it[AppearanceKeys.APPEARANCE_NAV_INDEX] = index }
-
-    suspend fun setStartRoute(route: String) = edit { it[AppearanceKeys.START_ROUTE] = route }
+    suspend fun setStartRoute(route: String) = edit { it[AppearanceKeys.START_ROUTE] = normalizeStartRoute(route) }
 
     /** 新增一张背景并把它设为当前背景（默认完整显示）。 */
     suspend fun addBackground(bg: CustomBackground): Unit = edit { prefs ->
